@@ -502,7 +502,6 @@ def test_a_server_without_a_model_waits_for_the_service_beside_its_loop(api, tmp
     assert not server.is_alive()
 
 
-<<<<<<< HEAD
 def test_memory_pressure_exit_keeps_a_cloud_only_polish_server(tmp_path, monkeypatch):
     """MemoryPressure asks idle servers to give back 1–4 GB of MLX weights; a server holding no local model stays up."""
     import socket
