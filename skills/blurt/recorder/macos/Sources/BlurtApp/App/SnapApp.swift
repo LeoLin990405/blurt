@@ -674,6 +674,7 @@ extension App {
         case .cards: if resident { AppEnvironment.mainWindow?.toggleCards(via: "hotkey") }
         case .reformat: if resident { Dictation.shared.reformatLast(via: "hotkey") }      // ⌥L (dictation-styles.md)
         case .edit: if resident { Dictation.shared.editKey(down: true, phone: false) }     // ⌥E (DictationEdit.swift)
+        case .addWord: if resident { Dictation.shared.addSelectedWord(via: "hotkey") }     // ⌥W (quick-add word, #183)
         case .text: if resident { ScreenTextCopy.shared.hotkey(via: "hotkey") }           // ⌥C (ScreenTextCopy.swift)
         case .translateText: if resident { ScreenTextCopy.shared.hotkey(via: "hotkey", translate: true) }    // ⌥T
         case .translateEsc: ScreenTextCard.shared.close(why: "esc")                      // Esc while ⌥T's card shows

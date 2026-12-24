@@ -435,3 +435,5 @@
 /* voice edit */
 "capture.action.edit" = "语音修改";
 "capture.action.edit.detail" = "说出要改的地方，即可修改选中的文字或光标前的文字。";
+"capture.action.add_word" = "选中词加入词库";
+"capture.action.add_word.detail" = "把任意 App 里选中的词快速加入听写词库。";

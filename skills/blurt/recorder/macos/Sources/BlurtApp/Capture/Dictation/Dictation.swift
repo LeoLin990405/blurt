@@ -501,6 +501,63 @@ final class Dictation {
         emit(["event": "dictation_suggested_toast", "terms": terms])
     }
 
+    /// Quick-add the selected word or phrase in the frontmost app to Dictation Words (⌥W / Services, issue #183).
+    /// Reads Accessibility selection first (zero clipboard touch); falls back to copySelection (saves & restores
+    /// clipboard) for apps like WeChat or browsers whose selection isn't exposed via AX.
+    func addSelectedWord(via: String) {
+        if let f = DictationField.focused(), let (text, sel) = f.read(), sel.length > 0 {
+            let ns = text as NSString
+            if NSMaxRange(sel) <= ns.length {
+                let picked = ns.substring(with: sel)
+                if !picked.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    return addWordsFromText(picked, via: via)
+                }
+            }
+        }
+        guard !DictationInsert.testMode, AXIsProcessTrusted() else {
+            return addWordsFromText("", via: via)
+        }
+        DictationInsert.copySelection(all: nil) { [weak self] text, _ in
+            self?.addWordsFromText(text ?? "", via: via)
+        }
+    }
+
+    func addWordsFromText(_ raw: String, via: String) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            emit(["event": "dictation_quick_add", "via": via, "result": "empty"])
+            island.toast(Loc.t("dictation.quick_add.empty", table: "Dictation"), key: "dictation.quick_add", seconds: 2.5)
+            return
+        }
+        let terms = DictationVocabulary.quickAddCandidates(trimmed)
+        guard !terms.isEmpty else {
+            emit(["event": "dictation_quick_add", "via": via, "result": "too_long", "chars": trimmed.count])
+            island.toast(Loc.t("dictation.quick_add.too_long", table: "Dictation"), key: "dictation.quick_add", icon: .warning, seconds: 3)
+            return
+        }
+        let vocab = DictationVocabulary.shared
+        var added: [String] = []
+        var existing: [String] = []
+        for t in terms {
+            if vocab.isActive(t) { existing.append(t) }
+            else if vocab.add(t) { added.append(t) }
+            else { existing.append(t) }
+        }
+        guard !added.isEmpty else {
+            let first = existing.first ?? terms[0]
+            emit(["event": "dictation_quick_add", "via": via, "result": "exists", "terms": existing])
+            island.toast(Loc.t("dictation.quick_add.exists", table: "Dictation", first), key: "dictation.quick_add", seconds: 2.5)
+            return
+        }
+        emit(["event": "dictation_quick_add", "via": via, "result": "added", "terms": added])
+        let list = added.joined(separator: Loc.t("main.dictation.correct.sep", table: "Main"))
+        island.toast(Loc.t("dictation.toast.learned", table: "Dictation", list), key: "dictation.quick_add", icon: .check,
+                     actionTitle: Loc.t("dictation.toast.undo", table: "Dictation"), action: {
+            for t in added { DictationVocabulary.shared.remove(t) }
+            emit(["event": "dictation_quick_add_undo", "terms": added])
+        })
+    }
+
     // MARK: retention
 
     /// The history's retention (record.dictation.retention_days: entries, their recordings and cursor context) and the

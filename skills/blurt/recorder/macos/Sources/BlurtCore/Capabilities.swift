@@ -58,7 +58,7 @@ public enum Capability: String, CaseIterable, Sendable {
     /// The global shortcuts that are this capability's. Open Menu and Open Blurt are nobody's: always there.
     public var hotkeys: [HotkeyCenter.Action] {
         switch self {
-        case .dictation: return [.edit, .reformat]
+        case .dictation: return [.edit, .reformat, .addWord]
         case .cards: return [.snap, .voice, .cards]
         case .screenText: return [.text, .translateText]
         case .recording: return [.toggleRecord, .pause, .pen, .finish, .project]

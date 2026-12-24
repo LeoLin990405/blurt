@@ -435,3 +435,5 @@
 /* voice edit */
 "capture.action.edit" = "Edit by voice";
 "capture.action.edit.detail" = "Say what to change in the selected text or the text before the cursor.";
+"capture.action.add_word" = "Add selected word to Words";
+"capture.action.add_word.detail" = "Adds the selected term in any app to Dictation Words.";

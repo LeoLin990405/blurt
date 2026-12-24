@@ -371,4 +371,12 @@ final class DictationLearnTests: XCTestCase {
         XCTAssertTrue(DictationVocabulary.seedable(project: "Bug Agent"))
         XCTAssertFalse(DictationVocabulary.seedable(project: "泡泡机 iOS 客户端（第二版重构和设计稿整理）"))
     }
+
+    func testQuickAddCandidates() {
+        XCTAssertEqual(DictationVocabulary.quickAddCandidates("  Antigravity  "), ["Antigravity"])
+        XCTAssertEqual(DictationVocabulary.quickAddCandidates("蓝卡, Herdr、Ghostty"), ["蓝卡", "Herdr", "Ghostty"])
+        XCTAssertEqual(DictationVocabulary.quickAddCandidates("这是一整段带句号的句子。不要加进去。"), [])
+        XCTAssertEqual(DictationVocabulary.quickAddCandidates(String(repeating: "a", count: 60)), [])
+        XCTAssertEqual(DictationVocabulary.quickAddCandidates("   \n  "), [])
+    }
 }

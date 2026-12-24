@@ -24,6 +24,7 @@ extension HotkeyCenter.Action {
         case .cards: return .cards
         case .reformat: return .reformat
         case .edit: return .edit
+        case .addWord: return .addWord
         case .text: return .text
         case .translateText: return .translateText
         }

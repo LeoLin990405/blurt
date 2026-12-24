@@ -867,3 +867,6 @@
 "dictation.edit.applied" = "Applied";
 "dictation.edit.added" = "Added “%@”";
 "dictation.edit.removed" = "Removed “%@”";
+"dictation.quick_add.empty" = "Select a word to add to Words";
+"dictation.quick_add.too_long" = "Selection is too long to add as a word";
+"dictation.quick_add.exists" = "“%@” is already in Words";

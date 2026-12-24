@@ -76,6 +76,10 @@ func runSelfTest(_ args: [String]) -> Never {
     check("dictation_vocab", fx.first?.fixed == "Claude Code" && vocab.learn(heard: "cloud code", fixed: "Claude Code") == .suggested("Claude Code")
           && vocab.learn(heard: "cloud code", fixed: "Claude Code") == .learned("Claude Code") && vocab.active().first?.soundsLike == ["cloud code"],
           fx.map { "\($0.heard)→\($0.fixed)" })
+    check("dictation_quick_add", DictationVocabulary.quickAddCandidates("  蓝卡, Antigravity  ") == ["蓝卡", "Antigravity"]
+          && DictationVocabulary.quickAddCandidates("这是一整段带句号的话。不应该加进词库。") == []
+          && HotkeyCenter.Action.addWord.defaultKey == "W"
+          && Capability.owner(of: .addWord) == .dictation)
     try? FileManager.default.removeItem(at: vocab.url.deletingLastPathComponent())
 
     // KeyCombo / Config
