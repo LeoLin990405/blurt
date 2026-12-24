@@ -26,7 +26,7 @@ _CJK = r"㐀-䶿一-鿿豈-﫿"
 _CJK_RE = re.compile(rf"[{_CJK}]")
 _WORD = re.compile(r"[A-Za-z0-9]+(?:['’][A-Za-z]+)?")
 MAX_TERMS = 40           # in an ASR prompt or the polish prompt (Whisper's prompt is ~224 tokens)
-QWEN_MAX_TERMS = 64      # Qwen3-ASR's context: ~2 tokens a word, prefilled with the audio (+64 words ≈ +6 ms)
+QWEN_MAX_TERMS = 140     # M5 Max 128GB: pass full personal vocab into Qwen3-ASR context (~+7 ms)
 SCHEMA = 3               # the file's format (BlurtCore DictationVocabulary.schema; the app migrates older files)
 
 
