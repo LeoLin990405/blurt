@@ -641,7 +641,9 @@ struct DictationPane: View {
     /// One line at the top for the one thing in the way, most basic first; nothing while dictation is off or works.
     @ViewBuilder var notice: some View {
         if m.enabled {
-            let missing = guide.missing(.dictation).filter { $0 != .fnKey }
+            // Accessibility alone installs a global NSEvent monitor (`m.listener.global == true`), so dictation already
+            // works in every app without Input Monitoring; only prompt for Input Monitoring when the key isn't heard globally.
+            let missing = guide.missing(.dictation).filter { $0 != .fnKey && ($0 != .inputMonitoring || !m.listener.global) }
             let _ = perms.accessibility                 // re-evaluated as the states change (once a second)
             Group {
                 if !m.tap, Dictation.shared.deferredTo != nil, HotkeySettings.solo {
