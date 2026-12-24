@@ -533,3 +533,32 @@ def test_memory_pressure_exit_keeps_a_cloud_only_polish_server(tmp_path, monkeyp
     assert (ended["ok"], ended.get("ended")) == (True, True)
     server.join(5)
     assert not server.is_alive()
+
+
+def test_direct_proxy_bypass_for_cn_and_local_hosts():
+    import polish_cloud
+    import transcribe
+
+    for url in (
+        "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+        "https://ark.cn-beijing.volces.com/api/v3/chat/completions",
+        "https://api.deepseek.com/v1/chat/completions",
+        "https://api.stepfun.com/v1/chat/completions",
+        "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+        "http://127.0.0.1:11434/v1/chat/completions",
+        "http://localhost:8091/v1/chat/completions",
+    ):
+        assert polish_cloud._should_bypass_proxy(url), url
+        assert transcribe._should_bypass_proxy(url), url
+
+    for url in (
+        "https://api.openai.com/v1/chat/completions",
+        "https://openrouter.ai/api/v1/chat/completions",
+        "https://api.anthropic.com/v1/messages",
+        "https://not-aliyuncs.com/v1/chat/completions",
+    ):
+        assert not polish_cloud._should_bypass_proxy(url), url
+        assert not transcribe._should_bypass_proxy(url), url
+
+    assert "qwen-audio-3.0-asr-flash" in transcribe._DASHSCOPE_OWN_API
+

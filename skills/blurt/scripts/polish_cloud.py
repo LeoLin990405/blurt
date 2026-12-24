@@ -392,9 +392,20 @@ def complete(cfg: dict, msgs: list[dict], timeout: float, max_tokens: int, allow
     return {"text": text, "usage": j.get("usage") or {}, "ms": int((time.perf_counter() - t0) * 1000)}
 
 
+_DIRECT_HOSTS = ("volces.com", "aliyuncs.com", "deepseek.com", "stepfun.com", "bigmodel.cn", "127.0.0.1", "localhost")
+_DIRECT_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _should_bypass_proxy(url: str) -> bool:
+    """Bypass system HTTP proxies for local servers and domestic CN API endpoints to avoid overseas proxy detours."""
+    host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    return any(host == h or host.endswith("." + h) for h in _DIRECT_HOSTS)
+
+
 def _send(url: str, body: dict, headers: dict, timeout: float) -> dict:
     req = urllib.request.Request(url, json.dumps(body).encode(), headers)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    opener = _DIRECT_OPENER.open if _should_bypass_proxy(url) else urllib.request.urlopen
+    with opener(req, timeout=timeout) as r:
         return json.load(r)
 
 

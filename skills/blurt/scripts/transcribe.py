@@ -2262,7 +2262,7 @@ DASHSCOPE_HOTWORD_WEIGHT = 50
 DASHSCOPE_SUPER_WORDS = 50
 # models known to take only the own API — measured, so the first request of a server doesn't go to the compatible API
 # for its 404 (2.5–31 s that day); any other model the server learns once (_ask)
-_DASHSCOPE_OWN_API: set[str] = {"qwen-audio-3.1-asr-flash"}
+_DASHSCOPE_OWN_API: set[str] = {"qwen-audio-3.1-asr-flash", "qwen-audio-3.0-asr-flash"}
 
 
 def dashscope_native_url(base: str) -> str:
@@ -2760,13 +2760,24 @@ class Volcengine:
         return [(0.0, len(x) / SR, "")]
 
 
+_DIRECT_HOSTS = ("volces.com", "aliyuncs.com", "deepseek.com", "stepfun.com", "bigmodel.cn", "127.0.0.1", "localhost")
+_DIRECT_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _should_bypass_proxy(url: str) -> bool:
+    """Bypass system HTTP proxies for local servers and domestic CN API endpoints to avoid overseas proxy detours."""
+    host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    return any(host == h or host.endswith("." + h) for h in _DIRECT_HOSTS)
+
+
 def _post(url: str, body: bytes, headers: dict, retries: int = 4, timeout: float = 120) -> dict:
     """One cloud request → its JSON. Every way it can fail is a Fail with a code the app words plainly (auth, quota,
     network, bad_response): an exception of any other kind came back from the speech server as a bare "error"."""
+    opener = _DIRECT_OPENER.open if _should_bypass_proxy(url) else urllib.request.urlopen
     for attempt in range(retries):
         try:
             req = urllib.request.Request(url, data=body, headers=headers, method="POST")
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with opener(req, timeout=timeout) as r:
                 raw = r.read()
             try:
                 return json.loads(raw)
