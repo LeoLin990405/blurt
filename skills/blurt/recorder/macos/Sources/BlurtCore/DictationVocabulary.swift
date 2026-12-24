@@ -273,6 +273,21 @@ public final class DictationVocabulary {
         return out
     }
 
+    /// Clean terms extracted from a quick-add selection (global shortcut or macOS Service, issue #183):
+    /// splits comma/newline-separated terms, drops sentence punctuation and overly long selections (> 48 chars)
+    /// so accidentally invoking quick-add on a paragraph never pollutes vocabulary.json.
+    public static func quickAddCandidates(_ raw: String, maxCount: Int = 5) -> [String] {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 200 else { return [] }
+        var out: [String] = []
+        for item in entries(trimmed) {
+            guard item.count <= 48, !hasSentencePunctuation(item) else { continue }
+            out.append(item)
+            if out.count >= maxCount { break }
+        }
+        return out
+    }
+
     /// The word is already in use (the add field says so instead of adding it twice).
     public func isActive(_ term: String) -> Bool {
         let all = load()

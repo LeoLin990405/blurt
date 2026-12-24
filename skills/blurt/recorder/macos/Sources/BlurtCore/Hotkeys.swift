@@ -329,6 +329,8 @@ public final class HotkeyCenter {
         case reformat
         /// ⌥E: say what to change in the text (docs/design/voice-edit.md)
         case edit
+        /// ⌥W: add the currently selected word/phrase to Dictation Words (issue #183)
+        case addWord = "add_word"
         /// ⌥C: copy the text in an area of the screen (macOS only; ScreenText, docs/design/screen-text.md)
         case text
         /// ⌥T: the same, translated (zh ↔ en; the cloud polish model or the local one)
@@ -349,6 +351,7 @@ public final class HotkeyCenter {
             case .cards: return "H"
             case .reformat: return "L"
             case .edit: return "E"
+            case .addWord: return "W"
             case .text: return "C"
             case .translateText: return "T"
             }
@@ -367,12 +370,13 @@ public final class HotkeyCenter {
             case .cards: return Loc.t("capture.action.cards", table: "Capture")
             case .reformat: return Loc.t("capture.action.reformat", table: "Capture")
             case .edit: return Loc.t("capture.action.edit", table: "Capture")
+            case .addWord: return Loc.t("capture.action.add_word", table: "Capture")
             case .text: return Loc.t("capture.action.text", table: "Capture")
             case .translateText: return Loc.t("capture.action.translate", table: "Capture")
             }
         }
         /// Only the menu-bar app registers these (a recording started from the chat has no menu or window to open).
-        public var residentOnly: Bool { [.toggleRecord, .openMenu, .openMain, .voice, .project, .cards, .reformat, .edit, .text, .translateText].contains(self) }
+        public var residentOnly: Bool { [.toggleRecord, .openMenu, .openMain, .voice, .project, .cards, .reformat, .edit, .addWord, .text, .translateText].contains(self) }
         public var defaultCombo: KeyCombo? {
             // ⌥E is how é is typed on a US keyboard
             let mods = self == .edit && defaultHotkeyMods == optionKey && Action.typesAccents(Locale.preferredLanguages) ? optionKey | shiftKey : defaultHotkeyMods
@@ -806,7 +810,7 @@ public final class HotkeyCenter {
 
     /// The ⌥⇧ defaults an older build holds (it had no "cards", "reformat" or "edit" action yet).
     static var legacyKeys: Set<KeyCombo> {
-        Set(Action.allCases.filter { $0 != .cards && $0 != .reformat && $0 != .edit }.compactMap { a in a.defaultKey.flatMap { KeyCombo(mods: optionKey | shiftKey, key: $0) } })
+        Set(Action.allCases.filter { $0 != .cards && $0 != .reformat && $0 != .edit && $0 != .addWord }.compactMap { a in a.defaultKey.flatMap { KeyCombo(mods: optionKey | shiftKey, key: $0) } })
     }
 
     /// Every other running Blurt: the registry's live entries (any bundle id; `isLive` — the pid still runs the Blurt

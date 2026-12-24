@@ -40,6 +40,17 @@ final class ServiceProvider: NSObject {
         }
     }
 
+    /// Services → "Add to Blurt Words" (Info.plist NSServices, NSMessage addWordToBlurt): adds selected text to Dictation Words.
+    @objc func addWordToBlurt(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        let raw = pboard.string(forType: .string) ?? ""
+        guard !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            error.pointee = Loc.t("dictation.quick_add.empty", table: "Dictation") as NSString
+            DispatchQueue.main.async { Dictation.shared.addWordsFromText("", via: "service") }
+            return
+        }
+        DispatchQueue.main.async { Dictation.shared.addWordsFromText(raw, via: "service") }
+    }
+
     struct Note {
         var text: String = ""
         var images: [Data] = []        // PNG

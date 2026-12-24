@@ -867,3 +867,6 @@
 "dictation.edit.applied" = "已应用";
 "dictation.edit.added" = "已添加“%@”";
 "dictation.edit.removed" = "已删除“%@”";
+"dictation.quick_add.empty" = "请先选中要加入词库的词";
+"dictation.quick_add.too_long" = "选中的内容太长，请只选中词或短语";
+"dictation.quick_add.exists" = "「%@」已在词库中";

@@ -856,6 +856,7 @@ struct ShortcutsPane: View {
                     dictationRow
                     row(.edit)
                     row(.reformat)          // ⌥L: the last dictation in another style
+                    row(.addWord)           // ⌥W: add the selected word in any app to Dictation Words
                 }
             }
             SettingsGroup("shortcuts.open") {
