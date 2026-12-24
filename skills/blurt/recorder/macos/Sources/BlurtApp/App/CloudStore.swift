@@ -260,13 +260,15 @@ enum CloudStore {
                 if let k = testKeys[account] { return k.isEmpty ? nil : k }
                 return ProcessInfo.processInfo.environment["BLURT_TEST_CLOUD_KEY"].flatMap { $0.isEmpty ? nil : $0 }
             }
-            var q = query(account)
-            q[kSecReturnData as String] = true
-            q[kSecMatchLimit as String] = kSecMatchLimitOne
-            var out: AnyObject?
-            guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data,
-                  let k = String(data: d, encoding: .utf8), !k.isEmpty else { return nil }
-            return k
+            return LocalKeyStore.read(service: service, account: account) {
+                var q = query(account)
+                q[kSecReturnData as String] = true
+                q[kSecMatchLimit as String] = kSecMatchLimitOne
+                var out: AnyObject?
+                guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data,
+                      let k = String(data: d, encoding: .utf8), !k.isEmpty else { return nil }
+                return k
+            }
         }
 
         @discardableResult
@@ -274,20 +276,88 @@ enum CloudStore {
             defer { CloudStore.invalidateKeys(); CloudSpeech.invalidate() }
             let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
             if testBuild { testLock.lock(); testKeys[account] = k; testLock.unlock(); return true }
-            // an empty key is the one way to remove it; otherwise update in place, and add only when there is none —
-            // never delete first (a failed add, a locked Keychain, would lose the key that worked)
-            guard !k.isEmpty else {
-                let r = SecItemDelete(query(account) as CFDictionary)
-                return r == errSecSuccess || r == errSecItemNotFound
-            }
-            let update = SecItemUpdate(query(account) as CFDictionary, [kSecValueData as String: Data(k.utf8)] as CFDictionary)
-            guard update == errSecItemNotFound else { return update == errSecSuccess }
-            var q = query(account)
-            q[kSecValueData as String] = Data(k.utf8)
-            q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            q[kSecAttrLabel as String] = "Blurt Cloud Polish (\(account))"
-            return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
+            return LocalKeyStore.write(service: service, account: account, key: k)
         }
+    }
+}
+
+/// Personal-fork local API key store (`~/.blurt/local-keys.json`, mode 0600): self-signed local builds have no Apple
+/// Developer Team ID, so macOS Keychain re-prompts on every rebuild when CDHash changes. Reads migrate from Keychain
+/// once and cache to disk; negative results are remembered for the session so cancelled prompts never loop.
+enum LocalKeyStore {
+    private static let lock = NSLock()
+    private static var loaded = false
+    private static var store: [String: [String: String]] = [:]
+    private static var missed: Set<String> = []
+    private static var fileURL: URL { BlurtPaths.home.appendingPathComponent("local-keys.json") }
+
+    private static func ensureLoadedLocked() {
+        guard !loaded else { return }
+        loaded = true
+        guard let data = try? Data(contentsOf: fileURL),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: [String: String]] else { return }
+        store = obj
+    }
+
+    private static func saveLocked() -> Bool {
+        guard let data = try? JSONSerialization.data(withJSONObject: store, options: [.prettyPrinted, .sortedKeys]) else { return false }
+        let url = fileURL
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+            chmod(url.path, 0o600)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    static func read(service: String, account: String, keychainFallback: () -> String?) -> String? {
+        let missKey = "\(service)\u{0}\(account)"
+        lock.lock()
+        ensureLoadedLocked()
+        if let v = store[service]?[account], !v.isEmpty {
+            lock.unlock()
+            return v
+        }
+        if missed.contains(missKey) {
+            lock.unlock()
+            return nil
+        }
+        lock.unlock()
+
+        if let migrated = keychainFallback(), !migrated.isEmpty {
+            lock.lock()
+            ensureLoadedLocked()
+            var svc = store[service] ?? [:]
+            svc[account] = migrated
+            store[service] = svc
+            missed.remove(missKey)
+            _ = saveLocked()
+            lock.unlock()
+            return migrated
+        }
+
+        lock.lock()
+        missed.insert(missKey)
+        lock.unlock()
+        return nil
+    }
+
+    @discardableResult
+    static func write(service: String, account: String, key: String) -> Bool {
+        let missKey = "\(service)\u{0}\(account)"
+        lock.lock(); defer { lock.unlock() }
+        ensureLoadedLocked()
+        missed.remove(missKey)
+        var svc = store[service] ?? [:]
+        if key.isEmpty {
+            svc.removeValue(forKey: account)
+        } else {
+            svc[account] = key
+        }
+        if svc.isEmpty { store.removeValue(forKey: service) } else { store[service] = svc }
+        return saveLocked()
     }
 }
 
