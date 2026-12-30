@@ -1829,11 +1829,25 @@ class Engine:
 
     @staticmethod
     def _decision_name_gate(item: dict) -> tuple[str, float]:
-        """Async background pre-filter via local SenseNova-Decision-4B (:8095).
+        """Async background gray-zone gate via local SenseNova-Decision-4B (:8095).
 
-        Returns ("reject" | "accept" | "uncertain", confidence). Never raises and never runs on
-        the interactive dictation hot path.
+        Deterministic rules reject obvious non-names at 0 ms; only genuinely ambiguous edits
+        consult SenseNova-Decision-4B. Never raises and never runs on interactive dictation.
         """
+        fixed = str(item.get("fixed") or "").strip()
+        heard = str(item.get("heard") or "").strip()
+        # Deterministic fast rejects (0 ms, no model call):
+        if len(fixed) < 2 or len(fixed) > 32:
+            return "reject", 1.0
+        if any(c in "，。、；：！？,;:!?…\n\t" for c in fixed):
+            return "reject", 1.0
+        # Pure punctuation/case/whitespace tweak on the same string is never a new vocab term
+        if re.sub(r"[\s\-._/]+", "", fixed.lower()) == re.sub(r"[\s\-._/]+", "", heard.lower()):
+            return "reject", 1.0
+        # Pure digits/dates are not proper vocabulary terms
+        if re.fullmatch(r"[\d.,:%+-]+", fixed):
+            return "reject", 1.0
+
         import homelab_route
         if not homelab_route.is_enabled():
             return "uncertain", 0.0

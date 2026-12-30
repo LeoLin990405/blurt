@@ -360,8 +360,29 @@ def stage_candidate(
     return {"ok": True, "path": str(out_path), "title": title.strip(), "kind": kind, "dry_run": dry_run}
 
 
+# Deterministic casual-chat filter: skip calling Decision-4B on obvious short chit-chat
+_CASUAL_CHAT_RE = re.compile(
+    r"^(?:好的|好呀|可以|可以的|没问题|收到|谢谢|行|嗯+|哦+|对的|是的|我知道了|明白了|晚上吃|中午吃|待会儿|等一下|拜拜|再见|辛苦了)"
+)
+_SIGNAL_WORDS_RE = re.compile(
+    r"(?:决定|打算|方案|架构|原则|规范|规则|待办|计划|上线|迁移|切换|优化|踩坑|结论|偏好|配置|端口|模型|项目|记忆|策略|阈值|实测)"
+)
+
+
+def is_obvious_ephemeral_chat(text: str) -> bool:
+    """Fast deterministic reject for obvious casual chat so Decision-4B only handles genuine gray-zone takes."""
+    s = (text or "").strip()
+    if len(s) < 28 and not _SIGNAL_WORDS_RE.search(s):
+        return True
+    if len(s) < 48 and _CASUAL_CHAT_RE.match(s) and not _SIGNAL_WORDS_RE.search(s):
+        return True
+    return False
+
+
 def triage_take(text: str, app: str = "") -> tuple[str, float]:
-    """Stage-1 filter via local SenseNova-Decision-4B (:8095): ephemeral_chat | decision_or_pref | idea_or_todo."""
+    """Gray-zone filter via local SenseNova-Decision-4B (:8095): ephemeral_chat | decision_or_pref | idea_or_todo."""
+    if is_obvious_ephemeral_chat(text):
+        return "ephemeral_chat", 1.0
     state = f"来源应用：{app or '未知'}\n语音口播内容：{text[:600]}"
     qs = {
         "memory_value": {

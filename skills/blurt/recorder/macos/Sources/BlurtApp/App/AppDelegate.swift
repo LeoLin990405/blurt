@@ -527,6 +527,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         App.terminating = true
         // a dictation listening or on its way is typed, or kept as interrupted with Retry (never lost), then the
         // captures' own work
+        MainActor.assumeIsolated { DuplexAssistantPanel.shared.stopIfRunning() }
         Dictation.shared.prepareForQuit { snapper.prepareForQuit { NSApp.reply(toApplicationShouldTerminate: true) } }
         return .terminateLater
     }
@@ -1114,6 +1115,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         addWaitingMenuItems(menu)
+        let duplexItem = add(T("dictation.menu.duplex_assistant"), #selector(mDuplexAssistant))
+        duplexItem.image = App.menuSymbol("waveform.circle")
         if AppEnvironment.mainWindow != nil, recording {
             for j in JobStore.shared.active.prefix(5) {
                 let i = add("\(JobLook.title(j)) · \(JobLook.status(j))", #selector(mOpenJob(_:)), obj: j.id)
@@ -1183,7 +1186,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             "mVideoOnly": "film", "mRestart": "arrow.counterclockwise", "mDiscard": "trash", "mSnap": "camera.viewfinder", "mVoice": "mic",
             "mText": "text.viewfinder", "mTranslate": "translate",
             "mLiveCaption": "captions.bubble", "mDictationHistory": "text.bubble", "mShowCards": "rectangle.stack",
-            "mCopyLastDictation": "doc.on.doc", "mPhone": "laptopcomputer.and.iphone",
+            "mCopyLastDictation": "doc.on.doc", "mPhone": "laptopcomputer.and.iphone", "mDuplexAssistant": "waveform.circle",
             "mOpenMain": "macwindow", "mOpenInbox": "tray", "mSettings": "gearshape",
             "mShortcuts": "keyboard", "checkForUpdates:": "arrow.down.circle", "mQuit": "power",
             "mSwitchProject": "arrow.left.arrow.right", "mOpenFolder": "folder.badge.plus",
@@ -1210,6 +1213,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func mDictationSetup() { Dictation.shared.openSetup(from: "menu") }
     @objc func mDictationSetUpSpeech() { Onboarding.shared.show(step: 2) }
     @objc func mDictationGetModel() { Dictation.getSpeechModel(from: "menu") }
+    @objc func mDuplexAssistant() { MainActor.assumeIsolated { DuplexAssistantPanel.shared.show() } }
     @objc func mShowDownloads() { MainActor.assumeIsolated { ModelDownloads.showProgress() } }
     @objc func mStopDownloads() { MainActor.assumeIsolated { ModelDownloads.shared.stop() } }
     @objc func mContractHelp() { Housekeeping.contractHelp() }

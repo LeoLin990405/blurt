@@ -212,6 +212,97 @@ def run_semantic_vad(device: str = ":0", max_seconds: int = 45, out_wav: str | N
     return {"ok": True, "wav": str(wav_path), "seconds": round(len(pcm_all) / SLICE_BYTES, 2), "reason": stop_reason}
 
 
+def run_serve(
+    device: str = ":0",
+    with_screen: bool = False,
+    recall_query: str = "",
+    max_seconds: int = 300,
+) -> int:
+    """Structured JSON-line streaming server mode for Blurt.app's native Full-Duplex HUD.
+
+    Emits JSON lines to stdout: ready | state | snapped | done | error.
+    Reads optional JSON commands from stdin: {"cmd": "snap"} | {"cmd": "stop"}.
+    """
+    import threading
+
+    def emit(obj: dict) -> None:
+        print(json.dumps(obj, ensure_ascii=False), flush=True)
+
+    stop_ev = threading.Event()
+    snap_ev = threading.Event()
+
+    def _stdin_loop() -> None:
+        for line in sys.stdin:
+            s = line.strip()
+            if not s:
+                continue
+            try:
+                msg = json.loads(s)
+            except ValueError:
+                continue
+            cmd = str(msg.get("cmd") or "").lower()
+            if cmd == "stop":
+                stop_ev.set()
+                break
+            if cmd == "snap":
+                snap_ev.set()
+
+    threading.Thread(target=_stdin_loop, daemon=True).start()
+
+    try:
+        url = _resolve_omni_url()
+    except Exception as e:
+        emit({"event": "error", "error": str(e)})
+        return 1
+
+    hits = memfw_bridge.recall(recall_query, limit=3) if recall_query else []
+    img = capture_screen_jpeg() if with_screen else None
+    emit({"event": "ready", "url": url, "screen": bool(img), "recall": hits})
+
+    try:
+        mic = _open_mic_stream(device)
+    except Exception as e:
+        emit({"event": "error", "error": str(e)})
+        return 1
+
+    takeaway = ""
+    turns: list[dict] = []
+    try:
+        with omni_asr.FullDuplexAssistant(base_url=url, timeout=30.0) as asst:
+            if img:
+                asst.attach_image_bytes(img)
+            for _sec in range(max_seconds):
+                if stop_ev.is_set():
+                    break
+                if snap_ev.is_set():
+                    snap_ev.clear()
+                    fresh = capture_screen_jpeg()
+                    if fresh:
+                        asst.attach_image_bytes(fresh)
+                    emit({"event": "snapped", "ok": bool(fresh)})
+                raw = _read_exact(mic.stdout, SLICE_BYTES)
+                if len(raw) < SLICE_BYTES or stop_ev.is_set():
+                    break
+                ev = asst.push_slice(pcm_s16_to_f32(raw))
+                emit({"event": "state", **ev})
+            takeaway = asst.format_takeaway()
+            turns = list(asst.turns)
+    except KeyboardInterrupt:
+        pass
+    except Exception as e:
+        emit({"event": "error", "error": str(e)})
+        return 1
+    finally:
+        mic.terminate()
+        try:
+            mic.wait(timeout=2.0)
+        except subprocess.SubprocessError:
+            mic.kill()
+
+    emit({"event": "done", "takeaway": takeaway, "turns": turns})
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Blurt Full-Duplex Voice Assistant & Semantic-VAD CLI")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -224,12 +315,25 @@ def main(argv: list[str] | None = None) -> int:
     p_asst.add_argument("--no-copy", action="store_true")
     p_asst.add_argument("--save-memory", action="store_true", help="Stage takeaway into memfw _candidates/blurt/")
 
+    p_serve = sub.add_parser("serve", help="JSON-line full-duplex server for Blurt.app native HUD")
+    p_serve.add_argument("--device", default=":0")
+    p_serve.add_argument("--screen", action="store_true")
+    p_serve.add_argument("--recall", default="")
+    p_serve.add_argument("--max-seconds", type=int, default=300)
+
     p_svad = sub.add_parser("semantic-vad", help="Hands-free recording stopped by MiniCPM-o 5.5 semantic endpointing")
     p_svad.add_argument("--device", default=":0")
     p_svad.add_argument("--max-seconds", type=int, default=45)
     p_svad.add_argument("--out", default=None)
 
     args = ap.parse_args(argv)
+    if args.cmd == "serve":
+        return run_serve(
+            device=args.device,
+            with_screen=args.screen,
+            recall_query=args.recall,
+            max_seconds=args.max_seconds,
+        )
     if args.cmd == "assistant":
         res = run_assistant(
             device=args.device,
