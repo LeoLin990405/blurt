@@ -19,7 +19,9 @@ import argparse
 import array
 import json
 import os
+import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -32,6 +34,57 @@ import omni_asr
 
 SR = 16000
 SLICE_BYTES = SR * 2  # 1 second of 16 kHz mono s16le PCM
+
+_VIRTUAL_MIC_RE = re.compile(r"(?:crossdesk|blackhole|soundflower|teams|zoom|virtual|loopback|iphone|ipad)", re.I)
+_BUILTIN_MIC_RE = re.compile(r"(?:macbook|built-?in|内置麦克风|mac\s+mini|imac|studio\s+display)", re.I)
+_AVF_DEV_RE = re.compile(r"\[(\d+)\]\s+(.+)$")
+
+
+def list_avfoundation_audio_devices() -> list[tuple[int, str]]:
+    """List `(index, name)` audio input devices reported by ffmpeg avfoundation."""
+    ffmpeg = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
+    if not os.path.isfile(ffmpeg):
+        return []
+    try:
+        proc = subprocess.run(
+            [ffmpeg, "-hide_banner", "-f", "avfoundation", "-list_devices", "true", "-i", ""],
+            capture_output=True,
+            text=True,
+            timeout=5.0,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    devices: list[tuple[int, str]] = []
+    in_audio = False
+    for line in (proc.stderr or "").splitlines():
+        if "AVFoundation audio devices:" in line:
+            in_audio = True
+            continue
+        if in_audio:
+            m = _AVF_DEV_RE.search(line)
+            if m:
+                devices.append((int(m.group(1)), m.group(2).strip()))
+            elif "Error opening" in line or "AVFoundation video" in line:
+                break
+    return devices
+
+
+def resolve_audio_device(device: str = "auto") -> tuple[str, str]:
+    """Resolve `"auto"` to the built-in Mac microphone (skipping virtual devices like CrossDesk/iPhone)."""
+    raw = (device or "auto").strip()
+    if raw and raw.lower() != "auto":
+        return raw, raw
+    devs = list_avfoundation_audio_devices()
+    if not devs:
+        return ":0", "default (:0)"
+    for idx, name in devs:
+        if _BUILTIN_MIC_RE.search(name) and not _VIRTUAL_MIC_RE.search(name):
+            return f":{idx}", f"{name} (:{idx})"
+    for idx, name in devs:
+        if not _VIRTUAL_MIC_RE.search(name):
+            return f":{idx}", f"{name} (:{idx})"
+    idx, name = devs[0]
+    return f":{idx}", f"{name} (:{idx})"
 
 
 def pcm_s16_to_f32(raw: bytes) -> array.array:
@@ -83,22 +136,23 @@ def _resolve_omni_url() -> str:
     return omni_asr.default_url()
 
 
-def _open_mic_stream(device: str = ":0") -> subprocess.Popen:
+def _open_mic_stream(device: str = "auto") -> tuple[subprocess.Popen, str]:
     ffmpeg = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
     if not os.path.isfile(ffmpeg):
         raise RuntimeError("ffmpeg not found (required for live microphone capture)")
+    spec, label = resolve_audio_device(device)
     cmd = [
         ffmpeg,
         "-hide_banner",
         "-loglevel", "error",
         "-f", "avfoundation",
-        "-i", device,
+        "-i", spec,
         "-ac", "1",
         "-ar", str(SR),
         "-f", "s16le",
         "pipe:1",
     ]
-    return subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE), label
 
 
 def _read_exact(stream, n: int) -> bytes:
@@ -112,7 +166,7 @@ def _read_exact(stream, n: int) -> bytes:
 
 
 def run_assistant(
-    device: str = ":0",
+    device: str = "auto",
     with_screen: bool = False,
     recall_query: str = "",
     max_seconds: int = 120,
@@ -131,8 +185,8 @@ def run_assistant(
     if with_screen:
         print(f"[看屏模式] {'已附带当前屏幕帧' if img else '截屏不可用，仅语音模式'}")
 
-    print(f"[MiniCPM-o 5.5 全双工已就绪] {url} · 直接开口说话，可随时插话打断，Ctrl+C 结束并复制结论")
-    mic = _open_mic_stream(device)
+    mic, mic_label = _open_mic_stream(device)
+    print(f"[MiniCPM-o 5.5 全双工已就绪] {url} · 麦克风={mic_label} · 直接开口说话，可随时插话打断，Ctrl+C 结束")
     try:
         with omni_asr.FullDuplexAssistant(base_url=url, timeout=30.0) as asst:
             if img:
@@ -174,11 +228,52 @@ def run_assistant(
     return {"ok": True, "turns": turns, "takeaway": takeaway, "copied": copied, "staged": staged}
 
 
-def run_semantic_vad(device: str = ":0", max_seconds: int = 45, out_wav: str | None = None) -> dict:
-    """Record hands-free until MiniCPM-o 5.5 signals semantic completion (`<|listen|>` -> `speak`)."""
+def _blurt_warm_call(sock_name: str, req: dict, timeout: float = 20.0) -> dict | None:
+    p = memfw_bridge.blurt_home() / "run" / f"{sock_name}.json"
+    if not p.is_file():
+        return None
+    try:
+        info = json.loads(p.read_text(encoding="utf-8"))
+        with socket.create_connection(("127.0.0.1", int(info["port"])), timeout=1.0) as s:
+            s.settimeout(timeout)
+            s.sendall((json.dumps({**req, "token": info.get("token")}, ensure_ascii=False) + "\n").encode("utf-8"))
+            buf = b""
+            while not buf.endswith(b"\n"):
+                ch = s.recv(65536)
+                if not ch:
+                    break
+                buf += ch
+        return json.loads(buf.decode("utf-8", errors="replace")) if buf else None
+    except (OSError, ValueError):
+        return None
+
+
+def _transcribe_and_polish_wav(wav_path: Path) -> dict:
+    """Hand recorded WAV to Blurt's warm asr-serve (Qwen3 + Whisper) + polish-serve (oMLX/local)."""
+    pri = _blurt_warm_call("asr-serve", {"cmd": "note", "wav": str(wav_path), "purpose": "dictation", "no_download": True}, timeout=20.0)
+    raw = str((pri or {}).get("text") or "").strip()
+    if not raw:
+        return {"raw": "", "second": "", "text": ""}
+    sec = _blurt_warm_call("asr-serve", {"cmd": "second", "wav": str(wav_path), "primary": raw, "no_download": True}, timeout=20.0)
+    sec_txt = str((sec or {}).get("text") or "").strip() if (sec or {}).get("ok") else ""
+    ctx = {"second": sec_txt} if sec_txt else None
+    pol = _blurt_warm_call("polish-serve", {"cmd": "polish", "text": raw, "context": ctx}, timeout=15.0)
+    final_txt = str((pol or {}).get("text") or raw).strip() if (pol or {}).get("ok") else raw
+    return {"raw": raw, "second": sec_txt, "text": final_txt, "polish_model": (pol or {}).get("model")}
+
+
+def run_semantic_vad(
+    device: str = "auto",
+    max_seconds: int = 45,
+    out_wav: str | None = None,
+    transcribe: bool = True,
+    copy_clip: bool = True,
+) -> dict:
+    """Record hands-free until MiniCPM-o 5.5 signals semantic completion (`<|listen|>` -> `speak`),
+    then optionally transcribe + polish via Blurt's warm servers and copy to clipboard."""
     url = _resolve_omni_url()
-    print(f"[语义 VAD 免手听写] {url} · 开口说话，思考停顿不会截断，说完自动停止…", flush=True)
-    mic = _open_mic_stream(device)
+    mic, mic_label = _open_mic_stream(device)
+    print(f"[语义 VAD 免手听写] {url} · 麦克风={mic_label} · 开口说话，思考停顿不会截断，说完自动停止…", flush=True)
     pcm_all = bytearray()
     stop_reason = "max_seconds"
     try:
@@ -209,11 +304,17 @@ def run_semantic_vad(device: str = ":0", max_seconds: int = 45, out_wav: str | N
         wf.setsampwidth(2)
         wf.setframerate(SR)
         wf.writeframes(bytes(pcm_all))
-    return {"ok": True, "wav": str(wav_path), "seconds": round(len(pcm_all) / SLICE_BYTES, 2), "reason": stop_reason}
+    out: dict = {"ok": True, "wav": str(wav_path), "mic": mic_label, "seconds": round(len(pcm_all) / SLICE_BYTES, 2), "reason": stop_reason}
+    if transcribe and len(pcm_all) >= SR:
+        tp = _transcribe_and_polish_wav(wav_path)
+        out.update(tp)
+        if copy_clip and tp.get("text"):
+            out["copied"] = copy_to_clipboard(tp["text"])
+    return out
 
 
 def run_serve(
-    device: str = ":0",
+    device: str = "auto",
     with_screen: bool = False,
     recall_query: str = "",
     max_seconds: int = 300,
@@ -257,13 +358,12 @@ def run_serve(
 
     hits = memfw_bridge.recall(recall_query, limit=3) if recall_query else []
     img = capture_screen_jpeg() if with_screen else None
-    emit({"event": "ready", "url": url, "screen": bool(img), "recall": hits})
-
     try:
-        mic = _open_mic_stream(device)
+        mic, mic_label = _open_mic_stream(device)
     except Exception as e:
         emit({"event": "error", "error": str(e)})
         return 1
+    emit({"event": "ready", "url": url, "mic": mic_label, "screen": bool(img), "recall": hits})
 
     takeaway = ""
     turns: list[dict] = []
@@ -308,7 +408,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p_asst = sub.add_parser("assistant", help="Start live full-duplex voice conversation with MiniCPM-o 5.5")
-    p_asst.add_argument("--device", default=":0", help="avfoundation audio device (default :0)")
+    p_asst.add_argument("--device", default="auto", help="avfoundation audio device (default auto -> built-in Mac mic)")
     p_asst.add_argument("--screen", action="store_true", help="Attach current screen snapshot")
     p_asst.add_argument("--recall", default="", help="Preload memfw recall snippets for a topic")
     p_asst.add_argument("--max-seconds", type=int, default=120)
@@ -316,15 +416,17 @@ def main(argv: list[str] | None = None) -> int:
     p_asst.add_argument("--save-memory", action="store_true", help="Stage takeaway into memfw _candidates/blurt/")
 
     p_serve = sub.add_parser("serve", help="JSON-line full-duplex server for Blurt.app native HUD")
-    p_serve.add_argument("--device", default=":0")
+    p_serve.add_argument("--device", default="auto")
     p_serve.add_argument("--screen", action="store_true")
     p_serve.add_argument("--recall", default="")
     p_serve.add_argument("--max-seconds", type=int, default=300)
 
     p_svad = sub.add_parser("semantic-vad", help="Hands-free recording stopped by MiniCPM-o 5.5 semantic endpointing")
-    p_svad.add_argument("--device", default=":0")
+    p_svad.add_argument("--device", default="auto")
     p_svad.add_argument("--max-seconds", type=int, default=45)
     p_svad.add_argument("--out", default=None)
+    p_svad.add_argument("--no-transcribe", action="store_true", help="Only save WAV without running Blurt ASR+polish")
+    p_svad.add_argument("--no-copy", action="store_true")
 
     args = ap.parse_args(argv)
     if args.cmd == "serve":
@@ -344,7 +446,13 @@ def main(argv: list[str] | None = None) -> int:
             save_memory=args.save_memory,
         )
     else:
-        res = run_semantic_vad(device=args.device, max_seconds=args.max_seconds, out_wav=args.out)
+        res = run_semantic_vad(
+            device=args.device,
+            max_seconds=args.max_seconds,
+            out_wav=args.out,
+            transcribe=not args.no_transcribe,
+            copy_clip=not args.no_copy,
+        )
     print(json.dumps(res, ensure_ascii=False, indent=2))
     return 0 if res.get("ok") else 1
 

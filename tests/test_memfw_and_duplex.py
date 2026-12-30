@@ -25,8 +25,9 @@ def test_privacy_redline_blocks_secrets_and_sensitive_apps():
 
 
 def test_detect_memory_trigger():
-    assert memfw_bridge.detect_memory_trigger("记一下：明天下午三点和团队评审架构") == ("memory", "明天下午三点和团队评审架构")
+    assert memfw_bridge.detect_memory_trigger("存进记忆：明天下午三点和团队评审架构") == ("memory", "明天下午三点和团队评审架构")
     assert memfw_bridge.detect_memory_trigger("帮我记个待办，把 Blurt 接入 memfw 词库同步") == ("todo", "把 Blurt 接入 memfw 词库同步")
+    assert memfw_bridge.detect_memory_trigger("记一下这个电话号码") is None  # casual chat not hijacked
     assert memfw_bridge.detect_memory_trigger("今天天气不错") is None
 
 
@@ -116,3 +117,11 @@ def test_omni_duplex_pcm_conversion():
     assert abs(f32[0] - 0.0) < 1e-6
     assert abs(f32[1] - 0.5) < 1e-4
     assert abs(f32[2] + 0.5) < 1e-4
+
+
+def test_resolve_audio_device_skips_virtual_and_picks_builtin_mac_mic():
+    fake_devs = [(0, "CrossDesk Microphone"), (1, "Zhongyue的iPhone Microphone"), (2, "MacBook Pro Microphone")]
+    with mock.patch.object(omni_duplex, "list_avfoundation_audio_devices", return_value=fake_devs):
+        spec, label = omni_duplex.resolve_audio_device("auto")
+    assert spec == ":2"
+    assert "MacBook Pro Microphone" in label

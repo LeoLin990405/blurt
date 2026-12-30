@@ -26,6 +26,7 @@ final class DuplexAssistantModel: ObservableObject {
     @Published var withScreen: Bool = true
     @Published var recallTopic: String = ""
     @Published var lastMs: Int = 0
+    @Published var activeMic: String = ""
     @Published var bubbles: [Bubble] = []
     @Published var recallSnippets: [String] = []
     @Published var noticeText: String?
@@ -215,6 +216,7 @@ final class DuplexAssistantModel: ObservableObject {
         switch event {
         case "ready":
             phase = .listening
+            activeMic = obj["mic"] as? String ?? ""
             if let hits = obj["recall"] as? [[String: Any]] {
                 recallSnippets = hits.compactMap { h in
                     let t = h["title"] as? String ?? ""
@@ -247,6 +249,7 @@ final class DuplexAssistantModel: ObservableObject {
             }
         case "done":
             activeBubbleIndex = nil
+            activeMic = ""
             phase = .idle
         case "error":
             activeBubbleIndex = nil
@@ -287,6 +290,9 @@ private struct DuplexAssistantView: View {
             HStack {
                 Circle().fill(statusColor).frame(width: 9, height: 9)
                 Text(statusLabel).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                if !model.activeMic.isEmpty {
+                    Text("· \(model.activeMic)").font(.system(size: 11)).foregroundColor(.secondary).lineLimit(1)
+                }
                 Spacer()
                 if model.lastMs > 0 {
                     Text("\(model.lastMs) ms").font(.system(size: 11, design: .monospaced)).foregroundColor(.secondary)

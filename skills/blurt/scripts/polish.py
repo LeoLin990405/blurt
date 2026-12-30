@@ -2353,16 +2353,43 @@ ASKS = ("polish", "structure", "translate", "saved", "names", "edit")
 NAMES_TIMEOUT = 5.0         # s: nobody waits for it, the watch has ended
 
 
+def _maybe_stage_voice_memory(res: dict, context: dict | str | None) -> dict:
+    """Async zero-latency hook: explicit voice triggers ('存进记忆：…' / '记个待办：…') stage a memfw candidate."""
+    txt = str(res.get("text") or "").strip()
+    if not txt or os.environ.get("PYTEST_CURRENT_TEST"):
+        return res
+    try:
+        import memfw_bridge
+        hit = memfw_bridge.detect_memory_trigger(txt)
+        if not hit:
+            return res
+        kind, body = hit
+        app = str(context.get("app") or "") if isinstance(context, dict) else ""
+        if memfw_bridge.is_sensitive_text(body, app):
+            return res
+        title = body.splitlines()[0][:24]
+        threading.Thread(
+            target=memfw_bridge.stage_candidate,
+            kwargs={"title": title, "body": body, "kind": kind, "source_app": app, "take_id": "live-voice"},
+            daemon=True,
+        ).start()
+        return {**res, "memory_staged": kind}
+    except Exception:  # noqa: BLE001 — never disrupt interactive dictation
+        return res
+
+
 def ask(eng: Engine, req: dict) -> dict:
     """serve: a request for a model's answer, the local one's or a service's."""
     cmd, text = req.get("cmd"), str(req.get("text") or "")
     if cmd == "polish":
-        return eng.polish(text, req.get("model"), req.get("timeout"), req.get("vocab"), req.get("context"), req.get("variant"),
-                          req.get("cloud"), req.get("local_fallback") is not False)
+        res = eng.polish(text, req.get("model"), req.get("timeout"), req.get("vocab"), req.get("context"), req.get("variant"),
+                         req.get("cloud"), req.get("local_fallback") is not False)
+        return _maybe_stage_voice_memory(res, req.get("context"))
     if cmd == "structure":      # Structured: one pass over the whole take
-        return eng.structure(text, req.get("model"), req.get("timeout"), req.get("vocab"), req.get("context"), req.get("cloud"),
-                             req.get("local_fallback") is not False, bool(req.get("light")), req.get("variant"),
-                             req.get("layout"))
+        res = eng.structure(text, req.get("model"), req.get("timeout"), req.get("vocab"), req.get("context"), req.get("cloud"),
+                            req.get("local_fallback") is not False, bool(req.get("light")), req.get("variant"),
+                            req.get("layout"))
+        return _maybe_stage_voice_memory(res, req.get("context"))
     if cmd == "translate":      # ⌥⇧T: copied text in the other language
         return eng.translate(text, str(req.get("target") or "auto"), req.get("model"), req.get("timeout"), req.get("cloud"),
                              req.get("vocab"), bool(req.get("spoken")), bool(req.get("check")))

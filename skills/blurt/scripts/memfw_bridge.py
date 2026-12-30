@@ -44,9 +44,10 @@ DEFAULT_VAULTS = (
 )
 
 # Explicit voice prefixes that signal "save this to memory candidates"
+# Intentionally requires unambiguous memory/todo phrasing so ordinary chat ("记一下这个号码") isn't hijacked.
 MEMORY_TRIGGERS = (
     ("todo", re.compile(r"^\s*(?:帮我)?(?:记个待办|记一下待办|加个待办)[：:，,\s]+(.+)$", re.S)),
-    ("memory", re.compile(r"^\s*(?:帮我)?(?:存进记忆|存入记忆|记进记忆库|存一下记忆|记一下)[：:，,\s]+(.+)$", re.S)),
+    ("memory", re.compile(r"^\s*(?:帮我)?(?:存进记忆库|存进记忆|存入记忆|记进记忆库|存一下记忆)[：:，,\s]+(.+)$", re.S)),
 )
 
 # Privacy redline patterns: never distill credentials, OTPs, or sensitive secrets into memfw
