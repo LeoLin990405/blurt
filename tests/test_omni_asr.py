@@ -201,6 +201,75 @@ def test_transcribe_minicpm_omni_backend(fake_omni, monkeypatch):
     m = T.entry("minicpm-o-omni")
     assert m is not None and T.installed(m) is True
     backend = T.MiniCpmOmni(argparse.Namespace(language=None, model=None))
+    assert backend.streams is True
     backend.set_vocab([{"term": "ORCA"}, {"term": "MEMFW"}])
+    backend.set_field("前面已经说过一句")
     segs = backend.transcribe(np.zeros(16000, dtype=np.float32))
     assert len(segs) == 1 and segs[0][2] == fake_omni.reply_text and segs[0][3] == "zh"
+
+
+def test_streaming_dictation_single_and_multi_clause(fake_omni):
+    import array
+    import math
+
+    # Generate 1s speech tone (RMS ~0.2) and 1s silence
+    speech_1s = array.array("h", [int(9000 * math.sin(2 * math.pi * 440 * i / 16000)) for i in range(16000)]).tobytes()
+    silence_1s = array.array("h", [0] * 16000).tobytes()
+
+    # 1) Short 2s utterance stays intact as a single turn_based request at key-up
+    fake_omni.seen.clear()
+    s1 = O.StreamingDictationSession(vocab_terms=["ORCA"], field="前文", base_url=fake_omni.url)
+    s1.feed(speech_1s)
+    s1.feed(speech_1s)
+    txt1 = s1.finish(wait=5.0)
+    assert txt1 == fake_omni.reply_text
+    appends1 = [m for m in fake_omni.seen if m.get("type") == "input.append"]
+    assert len(appends1) == 1
+
+    # 2) Long utterance with mid-speech pause (>= min_clause_s + pause_s) commits clause 1 live before finish()
+    fake_omni.seen.clear()
+    s2 = O.StreamingDictationSession(base_url=fake_omni.url, min_clause_s=2.0, pause_s=0.5)
+    s2.feed(speech_1s)
+    s2.feed(speech_1s)
+    s2.feed(silence_1s)   # triggers live clause-1 commit while user is still talking
+    s2.feed(speech_1s)
+    txt2 = s2.finish(wait=5.0)
+    appends2 = [m for m in fake_omni.seen if m.get("type") == "input.append"]
+    assert len(appends2) == 2
+    assert txt2 == fake_omni.reply_text + fake_omni.reply_text
+    # Second clause receives prior clause text as context
+    second_prompt = appends2[1]["input"]["messages"][1]["content"][1]["text"]
+    assert "前文语境" in second_prompt and fake_omni.reply_text[-10:] in second_prompt
+
+
+def test_minicpm_omni_open_stream_and_local_only_allowed(fake_omni, monkeypatch):
+    import argparse
+    import array
+    import math
+    import transcribe as T
+
+    monkeypatch.setenv("BLURT_OMNI_URL", fake_omni.url)
+    backend = T.MiniCpmOmni(argparse.Namespace(language="zh", model=None))
+    backend.set_vocab([{"term": "Blurt"}])
+    backend.set_field("刚才说到")
+    st = backend.open(timeout=5.0)
+    tone = array.array("h", [int(8000 * math.sin(2 * math.pi * 300 * i / 16000)) for i in range(16000)]).tobytes()
+    st.feed(tone)
+    out = st.finish(wait=5.0)
+    st.close()
+    assert out == fake_omni.reply_text
+
+    # Verify serve_stream allows minicpm-o-omni even when local_only() is True
+    monkeypatch.setattr(T, "local_only", lambda: True)
+    c_srv, c_cli = socket.socketpair()
+    t = threading.Thread(
+        target=T.serve_stream,
+        args=(c_srv, {"cmd": "stream", "model_id": "minicpm-o-omni", "language": "zh"}, tone),
+        daemon=True,
+    )
+    t.start()
+    c_cli.shutdown(socket.SHUT_WR)
+    resp = json.loads(c_cli.recv(65536).decode("utf-8"))
+    c_cli.close()
+    t.join(timeout=5)
+    assert resp["ok"] is True and resp["streamed"] is True and resp["text"] == fake_omni.reply_text

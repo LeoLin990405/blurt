@@ -2810,16 +2810,39 @@ def _post(url: str, body: bytes, headers: dict, retries: int = 4, timeout: float
             raise Fail(f"ASR API unreachable: {e}", "network")
 
 
+class _OmniStream:
+    """Adapter around `omni_asr.StreamingDictationSession` matching `serve_stream`'s contract."""
+
+    def __init__(self, sess):
+        self._sess = sess
+        self.utterances: list[tuple[float, float, str]] = []
+
+    def feed(self, pcm: bytes) -> None:
+        self._sess.feed(pcm)
+
+    def finish(self, wait: float = 15.0) -> str:
+        try:
+            return self._sess.finish(wait=wait)
+        except Exception as e:
+            code = getattr(e, "code", "network")
+            raise Fail(str(e), code) from None
+
+    def close(self) -> None:
+        self._sess.close()
+
+
 class MiniCpmOmni:
     """OpenBMB MiniCPM-o (4.5 / 5.5) served locally by `llama-omni-server` over WebSocket /backend.
 
     End-to-end audio-to-text (Whisper encoder + LLM backbone, use_tts=False): handles up to 30 s natively
-    without redundant Silero VAD and resolves Mandarin homophones from surrounding acoustic + semantic context.
+    without redundant Silero VAD, resolves Mandarin homophones from surrounding acoustic + semantic context,
+    and supports native streaming input (`streams = True`) with live pause-triggered clause pre-transcription.
     """
     max_chunk = 30
     max_terms = 40
     no_vad = True
     app_hint = False
+    streams = True
 
     def __init__(self, args):
         import omni_asr
@@ -2827,16 +2850,31 @@ class MiniCpmOmni:
         self.url = omni_asr.default_url()
         self.args = args
         self.terms: list[str] = []
+        self.field = ""
+        self.utterances = False
 
     def set_vocab(self, terms: list[dict]) -> bool:
         self.terms = [t["term"] for t in terms if t.get("term")]
         return bool(self.terms)
 
+    def set_field(self, text: str) -> None:
+        self.field = (text or "").strip()
+
+    def open(self, timeout: float = 15.0) -> _OmniStream:
+        sess = self._omni.StreamingDictationSession(
+            vocab_terms=self.terms,
+            field=self.field,
+            base_url=self.url,
+            timeout=max(timeout, 30.0),
+        )
+        return _OmniStream(sess)
+
     def transcribe(self, x: np.ndarray) -> list[tuple]:
         if len(x) == 0:
             return []
         try:
-            r = self._omni.transcribe_turn(x, vocab_terms=self.terms, base_url=self.url, timeout=30.0)
+            r = self._omni.transcribe_turn(x, vocab_terms=self.terms, field=self.field,
+                                           base_url=self.url, timeout=30.0)
         except self._omni.OmniError as e:
             raise Fail(str(e), e.code) from None
         text = (r.get("text") or "").strip()
@@ -4146,10 +4184,10 @@ def serve_stream(conn: socket.socket, req: dict, extra: bytes) -> None:
     try:
         conn.settimeout(120)        # a take sends a packet every ~0.1 s: two minutes of nothing is an app gone
         try:
-            if local_only():
-                raise Fail("local-only recognition is on (privacy.local_asr): cloud ASR is not allowed", "privacy")
             model_id = model_id or dictation_models()["selected"]
             m = entry(model_id)
+            if local_only() and not (m and m.get("backend") in LOCAL):
+                raise Fail("local-only recognition is on (privacy.local_asr): cloud ASR is not allowed", "privacy")
             cls = BACKENDS.get((m or {}).get("backend"))
             if not m or not getattr(cls, "streams", False):
                 raise Fail(f"{model_id} doesn't take a stream", "usage")
