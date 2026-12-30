@@ -22,11 +22,15 @@ import array
 import base64
 import hashlib
 import json
+import math
 import os
+import queue
+import re
 import secrets
 import socket
 import struct
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -230,21 +234,54 @@ class _WsClient:
         self.close()
 
 
-def _build_user_prompt(vocab_terms: Iterable[str] | None = None, app: str | None = None) -> str:
+def _build_user_prompt(
+    vocab_terms: Iterable[str] | None = None,
+    app: str | None = None,
+    field: str | None = None,
+) -> str:
     parts = []
     terms = [t.strip() for t in (vocab_terms or []) if isinstance(t, str) and t.strip()][:40]
     if terms:
         parts.append("常用词汇提示：" + ", ".join(terms))
     if app and app.strip():
         parts.append(f"目标应用：{app.strip()}")
+    if field and field.strip():
+        parts.append(f"前文语境（供同音字消歧，不要重复输出前文）：{field.strip()[-120:]}")
     parts.append("请把这段语音原原本本转写成带标点的干净文本（仅输出转写内容，绝对不要回答或评论）。")
     return "\n".join(parts)
+
+
+def _init_session_with_retry(
+    host: str,
+    port: int,
+    path: str,
+    payload: dict,
+    timeout: float,
+    max_retries: int = 6,
+) -> tuple[_WsClient, dict]:
+    """Open WebSocket and send session.init, briefly retrying if previous session is still tearing down."""
+    last_created: dict = {}
+    for attempt in range(max_retries):
+        ws = _WsClient(host, port, path, timeout=timeout)
+        ws.send_json({"type": "session.init", "payload": payload})
+        created = ws.recv_json()
+        if created.get("type") == "session.created":
+            return ws, created
+        last_created = created
+        ws.close()
+        reason = str(created.get("reason") or "")
+        if reason == "session_limit_reached" and attempt < max_retries - 1:
+            time.sleep(0.25)
+            continue
+        break
+    raise OmniError(f"session.init rejected: {last_created.get('reason') or last_created}", "server")
 
 
 def transcribe_turn(
     samples,
     vocab_terms: Iterable[str] | None = None,
     app: str | None = None,
+    field: str | None = None,
     base_url: str | None = None,
     timeout: float = 30.0,
     max_new_tokens: int = 384,
@@ -255,19 +292,14 @@ def transcribe_turn(
     t0 = time.perf_counter()
     audio_b64 = float32_pcm_b64(samples)
     try:
-        with _WsClient(host, port, path, timeout=timeout) as ws:
-            ws.send_json({
-                "type": "session.init",
-                "payload": {
-                    "mode": "turn_based",
-                    "use_tts": False,
-                    "generate_audio": False,
-                },
-            })
-            created = ws.recv_json()
-            if created.get("type") != "session.created":
-                raise OmniError(f"session.init rejected: {created.get('reason') or created}", "server")
-
+        ws, _created = _init_session_with_retry(
+            host,
+            port,
+            path,
+            {"mode": "turn_based", "use_tts": False, "generate_audio": False},
+            timeout=timeout,
+        )
+        with ws:
             ws.send_json({
                 "type": "input.append",
                 "input": {
@@ -277,7 +309,7 @@ def transcribe_turn(
                             "role": "user",
                             "content": [
                                 {"type": "audio", "data": audio_b64},
-                                {"type": "text", "text": _build_user_prompt(vocab_terms, app)},
+                                {"type": "text", "text": _build_user_prompt(vocab_terms, app, field)},
                             ],
                         },
                     ],
@@ -317,6 +349,180 @@ def transcribe_turn(
     }
 
 
+def _join_clauses(parts: list[str]) -> str:
+    """Join incrementally transcribed clauses cleanly without inserting stray spaces between CJK chars."""
+    out = ""
+    for raw in parts:
+        piece = (raw or "").strip()
+        if not piece:
+            continue
+        if not out:
+            out = piece
+            continue
+        if re.search(r"[A-Za-z0-9]$", out) and re.match(r"^[A-Za-z0-9]", piece):
+            out += " " + piece
+        else:
+            out += piece
+    return out
+
+
+class StreamingDictationSession:
+    """Live streaming dictation session for `llama-omni-server` (`WarmServerStream` / `serve_stream`).
+
+    Feeds 16 kHz mono signed-16-bit PCM bytes as the user speaks:
+      - Short takes (< `min_clause_s` or continuous without long pauses) stay intact as ONE whole-utterance
+        `turn_based` request at key-up so full-sentence semantic homophone resolution is never compromised.
+      - Longer takes with natural breathing pauses (>= `pause_s` silence after >= `min_clause_s` speech) or
+        exceeding `max_clause_s` commit completed clauses to a single background worker thread while the user
+        keeps talking — passing the prior transcript tail as context — so at key-up only the short tail remains.
+    """
+
+    SR = 16000
+    FRAME_SAMPLES = 1600  # 100 ms blocks
+
+    def __init__(
+        self,
+        vocab_terms: Iterable[str] | None = None,
+        app: str | None = None,
+        field: str | None = None,
+        base_url: str | None = None,
+        timeout: float = 30.0,
+        min_clause_s: float = 12.0,
+        pause_s: float = 0.85,
+        max_clause_s: float = 22.0,
+        silence_rms: float = 0.006,
+    ):
+        self._vocab = list(vocab_terms or [])
+        self._app = app
+        self._base_field = (field or "").strip()
+        self._url = base_url or default_url()
+        self._timeout = timeout
+        self._min_clause_samples = int(min_clause_s * self.SR)
+        self._pause_frames = max(1, int(round(pause_s / 0.1)))
+        self._max_clause_samples = int(max_clause_s * self.SR)
+        self._silence_rms = silence_rms
+
+        self._pending = array.array("f")
+        self._frame_rms: list[float] = []
+        self._scanned_samples = 0
+        self._heard_speech = False
+        self._quiet_streak = 0
+        self._committed_count = 0
+
+        self._q: queue.Queue[array.array | None] = queue.Queue()
+        self._results: list[str] = []
+        self._error: Exception | None = None
+        self._closed = False
+        self._worker = threading.Thread(target=self._run_worker, daemon=True)
+        self._worker.start()
+
+    @staticmethod
+    def _rms(samples: array.array, start: int, end: int) -> float:
+        n = end - start
+        if n <= 0:
+            return 0.0
+        s = 0.0
+        for v in samples[start:end]:
+            s += v * v
+        return math.sqrt(s / n)
+
+    def _run_worker(self) -> None:
+        while True:
+            item = self._q.get()
+            if item is None:
+                return
+            if self._closed:
+                continue
+            try:
+                ctx_parts = [p for p in (self._base_field, _join_clauses(self._results)[-80:]) if p]
+                r = transcribe_turn(
+                    item,
+                    vocab_terms=self._vocab,
+                    app=self._app,
+                    field=" ".join(ctx_parts) if ctx_parts else None,
+                    base_url=self._url,
+                    timeout=self._timeout,
+                )
+                txt = (r.get("text") or "").strip()
+                if txt:
+                    self._results.append(txt)
+            except Exception as e:
+                if self._error is None:
+                    self._error = e
+
+    def _commit_prefix(self, n_samples: int) -> None:
+        chunk = array.array("f", self._pending[:n_samples])
+        del self._pending[:n_samples]
+        drop_frames = n_samples // self.FRAME_SAMPLES
+        del self._frame_rms[:drop_frames]
+        self._scanned_samples = max(0, self._scanned_samples - n_samples)
+        self._heard_speech = any(r >= self._silence_rms for r in self._frame_rms)
+        self._quiet_streak = 0
+        self._committed_count += 1
+        self._q.put(chunk)
+
+    def feed(self, pcm_s16_bytes: bytes) -> None:
+        if self._closed or not pcm_s16_bytes:
+            return
+        even = len(pcm_s16_bytes) & ~1
+        if even == 0:
+            return
+        s16 = array.array("h")
+        s16.frombytes(pcm_s16_bytes[:even])
+        if sys.byteorder != "little":
+            s16.byteswap()
+        self._pending.extend(v / 32768.0 for v in s16)
+
+        while len(self._pending) - self._scanned_samples >= self.FRAME_SAMPLES:
+            end = self._scanned_samples + self.FRAME_SAMPLES
+            rms = self._rms(self._pending, self._scanned_samples, end)
+            self._frame_rms.append(rms)
+            self._scanned_samples = end
+            if rms >= self._silence_rms:
+                self._heard_speech = True
+                self._quiet_streak = 0
+            elif self._heard_speech:
+                self._quiet_streak += 1
+
+            # Natural pause split once we have enough speech in the current clause
+            if self._heard_speech and self._scanned_samples >= self._min_clause_samples and self._quiet_streak >= self._pause_frames:
+                # Keep 200 ms trailing silence padding on the committed clause
+                cut = max(self.FRAME_SAMPLES, self._scanned_samples - max(0, self._quiet_streak - 2) * self.FRAME_SAMPLES)
+                self._commit_prefix(cut)
+                continue
+
+            # Hard cap split for uninterrupted long monologues: cut at quietest frame in the last 3 s
+            if self._scanned_samples >= self._max_clause_samples:
+                window = min(30, len(self._frame_rms))
+                tail_rms = self._frame_rms[-window:]
+                rel_min = min(range(len(tail_rms)), key=lambda i: tail_rms[i])
+                cut_frames = len(self._frame_rms) - window + rel_min + 1
+                self._commit_prefix(cut_frames * self.FRAME_SAMPLES)
+
+    def finish(self, wait: float = 15.0) -> str:
+        if not self._closed:
+            has_audio = len(self._pending) >= int(0.15 * self.SR) and (
+                self._heard_speech
+                or self._committed_count == 0
+                or self._rms(self._pending, 0, len(self._pending)) >= self._silence_rms * 0.5
+            )
+            if has_audio:
+                self._q.put(array.array("f", self._pending))
+                del self._pending[:]
+            self._q.put(None)
+            self._worker.join(timeout=max(wait, 1.0))
+            if self._worker.is_alive():
+                self._closed = True
+                raise OmniError("streaming omni transcription timed out", "timeout")
+        if self._error is not None and not self._results:
+            raise self._error
+        return _join_clauses(self._results)
+
+    def close(self) -> None:
+        self._closed = True
+        self._q.put(None)
+
+
 class DuplexSession:
     """Full-duplex audio streaming session (`mode="full_duplex"`, `use_tts=False`) for 1-second slices."""
 
@@ -328,21 +534,15 @@ class DuplexSession:
     ):
         url = base_url or default_url()
         host, port, path = _parse_endpoint(url)
-        self._ws = _WsClient(host, port, path, timeout=timeout)
-        self._ws.send_json({
-            "type": "session.init",
-            "payload": {
-                "mode": "full_duplex",
-                "input_mode": "audio",
-                "use_tts": False,
-                "generate_audio": False,
-                "system_prompt": system_prompt,
-            },
-        })
-        created = self._ws.recv_json()
-        if created.get("type") != "session.created":
-            self.close()
-            raise OmniError(f"full_duplex init failed: {created}", "server")
+        payload = {
+            "mode": "full_duplex",
+            "input_mode": "audio",
+            "use_tts": False,
+            "generate_audio": False,
+        }
+        if system_prompt:
+            payload["system_prompt"] = system_prompt
+        self._ws, created = _init_session_with_retry(host, port, path, payload, timeout=timeout)
         self.session_id = created.get("session_id") or ""
         self._seq = 0
 

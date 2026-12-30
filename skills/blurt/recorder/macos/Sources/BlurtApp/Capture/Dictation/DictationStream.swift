@@ -102,6 +102,8 @@ final class DictationStream {
         var wholeAtKeyUp = false
         /// …one that hears the take while it is said (Volcengine): the samples stream to it, its text comes at key-up
         var streamCloud = false
+        /// model_id sent to `asr-serve` when `streamCloud` is true (defaults to Volcengine; also supports local streaming models like `minicpm-o-omni`)
+        var streamModelID: String? = nil
         /// the field's text is being read (Dictation.contextOn): the stream's request waits for it (setContext)
         var contextComing = false
         /// only my voice (Dictation.onlyMyVoice, docs/design/voiceprint.md): each piece is judged once — by the speech
@@ -332,7 +334,7 @@ final class DictationStream {
     init(id: String, dir: URL, wholeWav: URL, options: Options) {
         self.id = id; self.dir = dir; self.wholeWav = wholeWav; self.opt = options
         cloudStream = options.streamCloud
-            ? WarmServerStream(server: "asr-serve", header: ["model_id": VolcengineSpeech.modelID, "language": options.language,
+            ? WarmServerStream(server: "asr-serve", header: ["model_id": options.streamModelID ?? VolcengineSpeech.modelID, "language": options.language,
                                                            "vocab": options.vocab, "purpose": "dictation"],
                                hold: options.contextComing)
             : nil

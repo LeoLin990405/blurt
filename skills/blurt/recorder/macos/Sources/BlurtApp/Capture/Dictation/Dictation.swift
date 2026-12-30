@@ -1282,13 +1282,27 @@ final class Dictation {
         // cloud polish gets its transcript of the same audio as "Also heard"; a cloud recogniser gets the whole take at
         // key-up while macOS's gives the live text — or, where macOS's can't run, the take isn't cut at all
         let appleBeside = !AppleSpeech.forDictation && AppleSpeech.ready()
+        let selectedModel = speechModels?.selected
         if AppleSpeech.cloudSelected {
             // a recogniser that hears the take while it is said (Volcengine): the samples stream to it from the first
             // one, with or without macOS's live text beside it (DictationStream §streamCloud)
-            opt.streamCloud = speechModels?.selected == VolcengineSpeech.modelID
+            if selectedModel == VolcengineSpeech.modelID {
+                opt.streamCloud = true
+                opt.streamModelID = VolcengineSpeech.modelID
+            }
             opt.contextComing = Dictation.contextOn
             let live = opt.streaming && appleBeside
             opt.wholeAtKeyUp = live || opt.streamCloud
+            if !live { opt.streaming = false }
+        } else if selectedModel == "minicpm-o-omni" {
+            // local streaming omni recogniser: stream 16 kHz PCM live to asr-serve while speaking so long monologues
+            // pre-transcribe completed clauses on pauses and key-up only decodes the short tail
+            opt.streamCloud = true
+            opt.streamModelID = "minicpm-o-omni"
+            opt.rehear = false
+            opt.contextComing = Dictation.contextOn
+            let live = opt.streaming && appleBeside
+            opt.wholeAtKeyUp = true
             if !live { opt.streaming = false }
         }
         opt.second = opt.polish && opt.cloud != nil && appleBeside
