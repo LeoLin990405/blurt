@@ -4383,8 +4383,9 @@ def third_asr_model() -> str | None:
 
 
 def _is_cloud_model(model_id: str | None) -> bool:
+    """True when the model runs in an external process/API (cloud or local llama-omni-server) and should not block MLX GPU."""
     m = entry(model_id) if model_id else None
-    return bool(m and m.get("backend") in API_KEYS)
+    return bool(m and (m.get("backend") in API_KEYS or m.get("backend") == "minicpm-omni"))
 
 
 def serve_cloud_second(conn: socket.socket, req: dict, model_id: str) -> None:
