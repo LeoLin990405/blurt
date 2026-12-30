@@ -1019,6 +1019,9 @@ def adopt_snapshot(m: dict, snap: Path) -> None:
 
 
 def installed(m: dict) -> bool:
+    if m.get("backend") == "minicpm-omni":
+        import omni_asr
+        return omni_asr.health()
     if not m.get("local", True):
         # every one of its variables when it needs a pair (Volcengine: App ID + Access Token), else any one
         return (all if m.get("keys_all") else any)(os.environ.get(k) for k in m.get("keys", []))
@@ -2791,10 +2794,48 @@ def _post(url: str, body: bytes, headers: dict, retries: int = 4, timeout: float
             raise Fail(f"ASR API unreachable: {e}", "network")
 
 
+class MiniCpmOmni:
+    """OpenBMB MiniCPM-o (4.5 / 5.5) served locally by `llama-omni-server` over WebSocket /backend.
+
+    End-to-end audio-to-text (Whisper encoder + LLM backbone, use_tts=False): handles up to 30 s natively
+    without redundant Silero VAD and resolves Mandarin homophones from surrounding acoustic + semantic context.
+    """
+    max_chunk = 30
+    max_terms = 40
+    no_vad = True
+    app_hint = False
+
+    def __init__(self, args):
+        import omni_asr
+        self._omni = omni_asr
+        self.url = omni_asr.default_url()
+        self.args = args
+        self.terms: list[str] = []
+
+    def set_vocab(self, terms: list[dict]) -> bool:
+        self.terms = [t["term"] for t in terms if t.get("term")]
+        return bool(self.terms)
+
+    def transcribe(self, x: np.ndarray) -> list[tuple]:
+        if len(x) == 0:
+            return []
+        try:
+            r = self._omni.transcribe_turn(x, vocab_terms=self.terms, base_url=self.url, timeout=30.0)
+        except self._omni.OmniError as e:
+            raise Fail(str(e), e.code) from None
+        text = (r.get("text") or "").strip()
+        if not text:
+            return []
+        lang = self.args.language or ("zh" if re.search(f"[{_CJK}]", text) else "en")
+        return [(0.0, len(x) / SR, text, lang)]
+
+
 BACKENDS = {"sensevoice": SenseVoice, "qwen3-asr-onnx": Qwen3Onnx, "fun-asr-onnx": FunAsrOnnx, "mlx-whisper": MlxWhisper,
             "qwen3-asr-mlx": Qwen3Mlx, "fun-asr-mlx": FunAsrMlx, "faster-whisper": FasterWhisper, "apple": AppleSpeech,
+            "minicpm-omni": MiniCpmOmni,
             "openai": OpenAICompat, "dashscope": DashScope, "volcengine": Volcengine}
-LOCAL = {"sensevoice", "qwen3-asr-onnx", "fun-asr-onnx", "mlx-whisper", "qwen3-asr-mlx", "fun-asr-mlx", "faster-whisper", "apple"}
+LOCAL = {"sensevoice", "qwen3-asr-onnx", "fun-asr-onnx", "mlx-whisper", "qwen3-asr-mlx", "fun-asr-mlx", "faster-whisper",
+         "apple", "minicpm-omni"}
 EXTRA_PACKAGES = {"mlx-whisper": "mlx-whisper", "faster-whisper": "faster-whisper",
                   "qwen3-asr-mlx": "mlx-qwen3-asr", "fun-asr-mlx": "mlx-audio"}  # backend → `uv run --with` package
 # The exact version each `--with` installs (arch101: no release is picked up by itself; bumped on purpose, per Blurt
