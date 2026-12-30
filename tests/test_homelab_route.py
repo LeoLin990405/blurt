@@ -328,3 +328,125 @@ def test_engine_polish_skips_local_mlx_hedge_when_voice_dictation_says_cloud_fal
         assert r["homelab_route"]["decision"] == "cloud_fallback"
         m_cp.assert_called_once()
         m_hedged.assert_not_called()
+
+
+def test_pure_python_gpu_lease_compatible_with_arbiter(tmp_path):
+    ldir = tmp_path / "gpu-leases"
+    t0 = time.perf_counter()
+    with homelab_route.acquire_gpu_lease(
+        model="Qwen4-35B-A3B-oQ4e-mtp",
+        estimated_vram_gb=26,
+        owner="blurt",
+        workload="interactive",
+        wait_ms=0,
+        lease_dir=ldir,
+    ) as lease:
+        acq_ms = (time.perf_counter() - t0) * 1000
+        assert lease["acquired"] is True
+        assert lease["busy"] is False
+        assert lease["id"]
+        assert acq_ms < 100.0
+        # File exists and matches gpu-arbiter.mjs JSON schema
+        f = ldir / f"lease-{lease['id']}.json"
+        assert f.is_file()
+        data = json.loads(f.read_text(encoding="utf-8"))
+        assert data["owner"] == "blurt"
+        assert data["heavy"] is True
+        assert data["estimatedVramGb"] == 26.0
+        assert data["pid"] == os.getpid()
+
+        # Second concurrent heavy acquire must fail fast (busy) without blocking
+        with homelab_route.acquire_gpu_lease(
+            model="Other-30B",
+            estimated_vram_gb=20,
+            owner="orca",
+            workload="interactive",
+            wait_ms=0,
+            lease_dir=ldir,
+        ) as second:
+            assert second["acquired"] is False
+            assert second["busy"] is True
+            assert second["reason"] == "heavy_slot_busy"
+
+    # Lease file is removed on exit
+    assert list(ldir.glob("lease-*.json")) == []
+
+
+def test_engine_names_uses_decision_gate_for_fast_reject_and_offline_accept(monkeypatch):
+    monkeypatch.setenv("BLURT_HOMELAB_ROUTE", "1")
+    item_ordinary = {"heard": "可以在", "fixed": "可以再", "before": "这个", "after": "改改"}
+    item_proper = {"heard": "浓神", "fixed": "Notion", "before": "记在", "after": "那个页面里"}
+
+    # 1. High-confidence reject skips cloud LLM completely
+    with mock.patch.object(
+        homelab_route,
+        "decide_systemone",
+        return_value={"answers": {"is_name": {"choice": "not_a_name", "probabilities": {"proper_name": 0.04, "not_a_name": 0.96}}}},
+    ), mock.patch.object(polish_cloud, "complete") as m_comp:
+        out = polish.Engine.names([item_ordinary], cloud={"provider": "custom", "base_url": "http://127.0.0.1:11450/v1", "model": "m", "key": "k"})
+        assert out["names"] == [None]
+        m_comp.assert_not_called()
+
+    # 2. Pure offline (cloud=None) accepts confident proper name
+    with mock.patch.object(
+        homelab_route,
+        "decide_systemone",
+        return_value={"answers": {"is_name": {"choice": "proper_name", "probabilities": {"proper_name": 0.92, "not_a_name": 0.08}}}},
+    ):
+        out = polish.Engine.names([item_proper], cloud=None)
+        assert out["names"] == [{"heard": "浓神", "fixed": "Notion"}]
+
+
+def test_semantic_endpoint_and_full_duplex_assistant():
+    import omni_asr
+
+    class _FakeDuplex:
+        def __init__(self, script):
+            self.script = list(script)
+            self.calls = []
+            self.closed = False
+
+        def push_chunk(self, samples_1s, force_listen=False, image_b64=None):
+            self.calls.append({"len": len(samples_1s), "force_listen": force_listen, "has_image": bool(image_b64)})
+            return self.script.pop(0)
+
+        def close(self):
+            self.closed = True
+
+    loud = [0.05] * 1600
+    quiet = [0.0] * 1600
+
+    # 1. SemanticEndpointSession holds during thinking pause (<|listen|>) and fires on speak
+    fake_ep = _FakeDuplex([
+        {"state": "listen", "text": "", "ms": 75},
+        {"state": "listen", "text": "", "ms": 80},
+        {"state": "speak", "text": "好的", "ms": 210},
+    ])
+    with omni_asr.SemanticEndpointSession(duplex=fake_ep) as ep:
+        r1 = ep.push_slice(loud)
+        assert r1["endpoint"] is False and fake_ep.calls[-1]["force_listen"] is True
+        r2 = ep.push_slice(quiet)  # thinking pause: model still listens -> DO NOT cut!
+        assert r2["endpoint"] is False
+        r3 = ep.push_slice(quiet)  # semantically complete -> model starts speaking -> fire endpoint!
+        assert r3["endpoint"] is True and r3["reason"] == "semantic_complete"
+    assert fake_ep.closed is True
+
+    # 2. FullDuplexAssistant attaches image once, tracks barge-in, exports takeaway
+    fake_asst = _FakeDuplex([
+        {"state": "speak", "text": "可以，语义向量能捕捉含义", "ms": 220},
+        {"state": "listen", "text": "", "ms": 103},  # user barges in while speaking
+        {"state": "speak", "text": "好，你把修改提个 PR 过去。", "ms": 197},
+    ])
+    with omni_asr.FullDuplexAssistant(duplex=fake_asst) as asst:
+        asst.attach_image_bytes(b"\x89PNGfake")
+        e1 = asst.push_slice(quiet)
+        assert e1["state"] == "speak" and fake_asst.calls[0]["has_image"] is True
+        e2 = asst.push_slice(loud)
+        assert e2["barge_in"] is True and fake_asst.calls[1]["has_image"] is False
+        e3 = asst.push_slice(quiet)
+        assert e3["state"] == "speak"
+        takeaway = asst.format_takeaway()
+        assert "可以，语义向量能捕捉含义" in takeaway
+        assert "好，你把修改提个 PR 过去。" in takeaway
+        assert asst.turns[0]["interrupted"] is True
+

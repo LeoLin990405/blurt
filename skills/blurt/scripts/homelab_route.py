@@ -33,8 +33,14 @@ from typing import Any, Iterator
 
 DEFAULT_MCP_URL = "https://leo-rt-n100.tail47c47e.ts.net:8443/mcp"
 DEFAULT_MCP_FALLBACK_URL = "https://192.168.101.1:4443/mcp"
+DEFAULT_SYSTEMONE_URL = "http://127.0.0.1:8095/v1/systemone"
 DEFAULT_TIMEOUT_S = 0.5
 DEFAULT_CACHE_TTL_S = 10.0
+DEFAULT_LEASE_DIR = Path.home() / ".conductor" / "run" / "gpu-leases"
+_LOCK_FILENAME = ".arbiter.lock"
+_QUEUE_DIRNAME = ".queue"
+_LOCK_STALE_S = 5.0
+_DEFAULT_PRIORITIES = {"decision": 100, "interactive": 80, "embed": 50, "batch_distill": 20}
 
 _DIRECT_OPENER = urllib.request.build_opener(
     urllib.request.ProxyHandler({}),
@@ -316,14 +322,106 @@ def route(
     return fb
 
 
-def _lease_bin() -> str | None:
-    if env := (os.environ.get("BLURT_GPU_LEASE_BIN") or "").strip():
-        return env if os.path.isfile(env) else None
-    found = shutil.which("sa-gpu-lease")
-    if found:
-        return found
-    home_bin = os.path.expanduser("~/bin/sa-gpu-lease")
-    return home_bin if os.path.isfile(home_bin) else None
+def _lease_dir() -> Path:
+    if env := (os.environ.get("BLURT_GPU_LEASE_DIR") or "").strip():
+        return Path(os.path.expanduser(env))
+    return DEFAULT_LEASE_DIR
+
+
+def _max_vram_gb() -> float:
+    if env := (os.environ.get("BLURT_GPU_MAX_VRAM_GB") or "").strip():
+        try:
+            return max(4.0, float(env))
+        except ValueError:
+            pass
+    # Match Conductor/M5 unified-memory compute budget (48 GB dynamic pool on >= 64 GB Macs, else 32 GB)
+    try:
+        mem_bytes = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+        if mem_bytes >= 64 * (1024 ** 3):
+            return 48.0
+    except (OSError, ValueError, AttributeError):
+        pass
+    return 32.0
+
+
+def _pid_alive(pid: Any) -> bool:
+    try:
+        n = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if n <= 1:
+        return False
+    try:
+        os.kill(n, 0)
+        return True
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+@contextlib.contextmanager
+def _dir_lock(lease_dir: Path, timeout_s: float = 2.0) -> Iterator[None]:
+    lease_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    (lease_dir / _QUEUE_DIRNAME).mkdir(parents=True, exist_ok=True, mode=0o700)
+    lock_path = lease_dir / _LOCK_FILENAME
+    deadline = time.monotonic() + timeout_s
+    fd: int | None = None
+    while fd is None:
+        try:
+            fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            os.write(fd, json.dumps({"pid": os.getpid(), "at": int(time.time() * 1000)}).encode("utf-8"))
+        except FileExistsError:
+            try:
+                st = os.lstat(lock_path)
+                stale = (time.time() - st.st_mtime) > _LOCK_STALE_S
+                if not stale:
+                    try:
+                        info = json.loads(lock_path.read_text(encoding="utf-8", errors="ignore"))
+                        if info.get("pid") and not _pid_alive(info.get("pid")):
+                            stale = True
+                    except (OSError, ValueError):
+                        pass
+                if stale:
+                    with contextlib.suppress(OSError):
+                        lock_path.unlink()
+                    continue
+            except OSError:
+                continue
+            if time.monotonic() > deadline:
+                raise TimeoutError("gpu_arbiter_lock_timeout")
+            time.sleep(0.015)
+    try:
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            os.close(fd)
+        with contextlib.suppress(OSError):
+            lock_path.unlink()
+
+
+def _read_live_entries(dir_path: Path, now_ms: int) -> list[dict[str, Any]]:
+    live: list[dict[str, Any]] = []
+    if not dir_path.is_dir():
+        return live
+    for entry in dir_path.iterdir():
+        if not entry.name.endswith(".json"):
+            continue
+        try:
+            if entry.is_symlink() or not entry.is_file():
+                continue
+            data = json.loads(entry.read_text(encoding="utf-8"))
+            expired = int(data.get("expiresAt") or 0) <= now_ms
+            dead = data.get("checkPid") is not False and data.get("pid") and not _pid_alive(data.get("pid"))
+            if expired or dead:
+                with contextlib.suppress(OSError):
+                    entry.unlink()
+                continue
+            live.append(data)
+        except (OSError, ValueError, TypeError):
+            with contextlib.suppress(OSError):
+                entry.unlink()
+    return live
 
 
 @contextlib.contextmanager
@@ -334,49 +432,106 @@ def acquire_gpu_lease(
     workload: str = "interactive",
     ttl_ms: int = 30_000,
     wait_ms: int = 0,
+    lease_dir: Path | str | None = None,
 ) -> Iterator[dict[str, Any]]:
-    """Acquire a non-blocking M5 GPU lease via `~/bin/sa-gpu-lease` and always release it on exit.
+    """Acquire a pure-Python wire-compatible M5 GPU lease (`~/.conductor/run/gpu-leases/`) in <2 ms.
 
-    Yields `{"acquired": bool, "busy": bool, "id": str | None, "skipped": bool, "reason": str | None}`.
-    Interactive dictation passes `wait_ms=0` so it NEVER stalls in a GPU queue; if busy (exit 75),
-    `yield` returns `{"acquired": False, "busy": True, ...}` and the caller immediately downgrades.
+    Byte-for-byte compatible with Conductor/Orca's `gpu-arbiter.mjs` (`sa-gpu-lease`) without paying the
+    ~236 ms Node.js CLI startup penalty on interactive dictation. Always removes its `lease-<id>.json`
+    file on exit (with PID + TTL liveness fallback if the process crashes).
     """
-    bin_path = _lease_bin()
-    if not bin_path:
-        yield {"acquired": False, "busy": False, "id": None, "skipped": True, "reason": "lease_bin_missing"}
-        return
+    ldir = Path(os.path.expanduser(str(lease_dir))) if lease_dir else _lease_dir()
+    clean_wl = (workload or "interactive").strip().lower()
+    vram_needed = max(0.0, float(estimated_vram_gb or 18))
+    is_heavy = clean_wl in ("batch_distill", "interactive") or vram_needed >= 12.0
+    prio = _DEFAULT_PRIORITIES.get(clean_wl, 20)
+    max_vram = _max_vram_gb()
+    deadline = time.monotonic() + max(0.0, float(wait_ms) / 1000.0)
 
     lease_id: str | None = None
+    lease_path: Path | None = None
     try:
-        cmd = [
-            bin_path,
-            "acquire",
-            "--owner", owner,
-            "--workload", workload,
-            "--model", model or "unknown",
-            "--vram", str(int(round(float(estimated_vram_gb or 18)))),
-            "--ttl-ms", str(int(ttl_ms)),
-            "--wait-ms", str(int(wait_ms)),
-        ]
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=2.0)
-        info: dict[str, Any] = {}
-        try:
-            info = json.loads(proc.stdout or "{}")
-        except ValueError:
-            pass
-        if proc.returncode == 0 and info.get("ok"):
-            lease = info.get("lease") if isinstance(info.get("lease"), dict) else {}
-            lease_id = lease.get("id") or info.get("id")
-            yield {"acquired": True, "busy": False, "id": lease_id, "skipped": False, "reason": None}
-        elif proc.returncode == 75:
-            audit_event({"lane": "heavy_reasoning", "action": "lease_busy", "model": model, "reason": info.get("reason")})
-            yield {"acquired": False, "busy": True, "id": None, "skipped": False, "reason": str(info.get("reason") or "lease_busy")}
-        else:
-            # Unexpected CLI error: fail-open rather than breaking dictation
-            yield {"acquired": False, "busy": False, "id": None, "skipped": True, "reason": f"lease_rc_{proc.returncode}"}
-    except (OSError, subprocess.SubprocessError) as e:
-        yield {"acquired": False, "busy": False, "id": None, "skipped": True, "reason": f"lease_err_{type(e).__name__}"}
+        while True:
+            now_ms = int(time.time() * 1000)
+            try:
+                with _dir_lock(ldir):
+                    leases = _read_live_entries(ldir, now_ms)
+                    waiters = _read_live_entries(ldir / _QUEUE_DIRNAME, now_ms)
+                    active_vram = round(sum(float(l.get("estimatedVramGb") or 0) for l in leases), 1)
+                    active_heavy = sum(1 for l in leases if l.get("heavy") is not False)
+                    busy_reason: str | None = None
+                    if is_heavy and active_heavy >= 1:
+                        busy_reason = "heavy_slot_busy"
+                    elif active_vram + vram_needed > max_vram:
+                        busy_reason = "vram_budget_exceeded"
+                    elif any(int(w.get("priority") or 0) > prio for w in waiters):
+                        busy_reason = "higher_priority_waiting"
+
+                    if not busy_reason:
+                        lease_id = os.urandom(6).hex()
+                        lease_obj = {
+                            "id": lease_id,
+                            "owner": str(owner or "blurt")[:64],
+                            "workload": clean_wl,
+                            "model": str(model or "")[:80],
+                            "estimatedVramGb": vram_needed,
+                            "heavy": is_heavy,
+                            "priority": prio,
+                            "pid": os.getpid(),
+                            "checkPid": True,
+                            "leaseDir": str(ldir),
+                            "acquiredAt": now_ms,
+                            "expiresAt": now_ms + max(1000, int(ttl_ms)),
+                        }
+                        lease_path = ldir / f"lease-{lease_id}.json"
+                        fd = os.open(str(lease_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                        try:
+                            os.write(fd, json.dumps(lease_obj, ensure_ascii=False).encode("utf-8"))
+                        finally:
+                            os.close(fd)
+                        break
+            except (OSError, TimeoutError) as e:
+                yield {"acquired": False, "busy": False, "id": None, "skipped": True, "reason": f"lease_err_{type(e).__name__}"}
+                return
+
+            if time.monotonic() >= deadline:
+                audit_event({"lane": "heavy_reasoning", "action": "lease_busy", "model": model, "reason": busy_reason})
+                yield {"acquired": False, "busy": True, "id": None, "skipped": False, "reason": busy_reason}
+                return
+            time.sleep(0.05)
+
+        yield {"acquired": True, "busy": False, "id": lease_id, "skipped": False, "reason": None}
     finally:
-        if lease_id:
-            with contextlib.suppress(OSError, subprocess.SubprocessError):
-                subprocess.run([bin_path, "release", "--id", str(lease_id)], capture_output=True, timeout=2.0)
+        if lease_path is not None:
+            with contextlib.suppress(OSError, TimeoutError):
+                with _dir_lock(ldir, timeout_s=1.0):
+                    if lease_path.exists():
+                        lease_path.unlink()
+
+
+def decide_systemone(
+    state: str,
+    questions: dict[str, Any],
+    timeout: float = 2.0,
+    endpoint: str | None = None,
+) -> dict[str, Any] | None:
+    """Query local SenseNova-Decision-4B (`/v1/systemone`) for async background classification.
+
+    Intended strictly for asynchronous/background gates (e.g. Auto-Learn `names` pre-filter, nocturnal
+    `memfw` distillation triage) — never put in series on the interactive dictation hot path where PyTorch
+    MPS would contend with MLX GPU. Returns the parsed JSON response or None on failure/offline.
+    """
+    ep = (endpoint or os.environ.get("BLURT_DECISION_URL") or "").strip()
+    if not ep:
+        dec = route("decision", caller="blurt", allow_cloud=False)
+        sel = dec.get("selected") if isinstance(dec.get("selected"), dict) else {}
+        routed = (sel.get("endpoint") or "").strip()
+        ep = routed if routed.startswith(("http://", "https://")) else DEFAULT_SYSTEMONE_URL
+    body = json.dumps({"state": state, "questions": questions}, ensure_ascii=False).encode("utf-8")
+    try:
+        req = urllib.request.Request(ep, data=body, method="POST", headers={"Content-Type": "application/json"})
+        with _DIRECT_OPENER.open(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+        return data if isinstance(data, dict) and isinstance(data.get("answers"), dict) else None
+    except (OSError, ValueError, urllib.error.URLError):
+        return None

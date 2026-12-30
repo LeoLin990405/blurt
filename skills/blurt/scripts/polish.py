@@ -1828,18 +1828,74 @@ class Engine:
         return {"ok": True, "insert": yes + [False] * (len(items) - len(yes)), **res, "ms": int((time.perf_counter() - t0) * 1000)}
 
     @staticmethod
+    def _decision_name_gate(item: dict) -> tuple[str, float]:
+        """Async background pre-filter via local SenseNova-Decision-4B (:8095).
+
+        Returns ("reject" | "accept" | "uncertain", confidence). Never raises and never runs on
+        the interactive dictation hot path.
+        """
+        import homelab_route
+        if not homelab_route.is_enabled():
+            return "uncertain", 0.0
+        sentence = f"{item.get('before') or ''}【{item.get('fixed') or ''}】{item.get('after') or ''}"
+        state = f"语音识别原文：{item.get('heard') or ''}\n用户手动修正后：{sentence}"
+        qs = {
+            "is_name": {
+                "type": "choice",
+                "instructions": (
+                    "判断用户把语音识别结果改成【】里的词，是否是在纠正一个值得收录到个人词库的专有名词"
+                    "（人名、产品名、App、模型名、公司品牌、项目代号、专业缩写），而不是普通词、语法润色、"
+                    "改口或截断的半个词。"
+                ),
+                "criteria": {
+                    "proper_name": "是明确的专有名词/产品/项目/技术术语，且与识别原文读音相近，值得收录",
+                    "not_a_name": "只是普通词、措辞修改、语法调整、改主意或半截词，不值得收录",
+                },
+            }
+        }
+        res = homelab_route.decide_systemone(state, qs, timeout=2.0)
+        if not res:
+            return "uncertain", 0.0
+        ans = (res.get("answers") or {}).get("is_name") or {}
+        probs = ans.get("probabilities") or {}
+        p_yes = float(probs.get("proper_name") or 0.0)
+        p_no = float(probs.get("not_a_name") or 0.0)
+        if ans.get("choice") == "not_a_name" and p_no >= 0.85:
+            return "reject", p_no
+        if ans.get("choice") == "proper_name" and p_yes >= 0.70:
+            return "accept", p_yes
+        return "uncertain", max(p_yes, p_no)
+
+    @staticmethod
     def names(items: list[dict], cloud: dict | None = None) -> dict:
         """For each fix the user made by hand ({"heard", "fixed", "before", "after"}): the name it put right, whole, with
-        what was heard in its place, or None (ordinary words, a piece of a word, not sure). The user's cloud model only: a
-        2B model can't tell (dictation.md §Auto-learn). → {"ok", "names": [{"heard", "fixed"} | None], "ms"}."""
-        if not cloud:
-            raise Fail("names are confirmed by a cloud model", "model_missing")
+        what was heard in its place, or None (ordinary words, a piece of a word, not sure). Uses local
+        SenseNova-Decision-4B (:8095) as an async pre-filter (and pure-offline fallback when no cloud model is set),
+        with the configured cloud/local-LLM model doing whole-name boundary extraction when needed."""
+        import homelab_route
         import polish_cloud
         from concurrent.futures import ThreadPoolExecutor
+
+        has_decision = homelab_route.is_enabled()
+        if not cloud and not has_decision:
+            raise Fail("names are confirmed by a cloud model", "model_missing")
         t0 = time.perf_counter()
-        cfg = polish_cloud.settings(cloud)
-        ask_one = lambda i: polish_cloud.whole_name(  # noqa: E731
-            i, polish_cloud.complete(cfg, polish_cloud.name_messages(i), NAMES_TIMEOUT, max_tokens=40)["text"])
+        cfg = polish_cloud.settings(cloud) if cloud else None
+
+        def ask_one(i: dict) -> dict | None:
+            verdict, _conf = Engine._decision_name_gate(i)
+            if verdict == "reject":
+                return None
+            if cfg is not None:
+                return polish_cloud.whole_name(
+                    i, polish_cloud.complete(cfg, polish_cloud.name_messages(i), NAMES_TIMEOUT, max_tokens=40)["text"]
+                )
+            if verdict == "accept":
+                cand = str(i.get("fixed") or "").strip()
+                if 2 <= len(cand) <= 24:
+                    return polish_cloud.whole_name(i, cand)
+            return None
+
         with ThreadPoolExecutor(4) as ex:
             out = list(ex.map(ask_one, items[:8]))      # an edit has three fixes at most
         return {"ok": True, "names": out + [None] * (len(items) - len(out)), "ms": int((time.perf_counter() - t0) * 1000)}
