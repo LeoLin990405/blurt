@@ -273,3 +273,51 @@ def test_minicpm_omni_open_stream_and_local_only_allowed(fake_omni, monkeypatch)
     c_cli.close()
     t.join(timeout=5)
     assert resp["ok"] is True and resp["streamed"] is True and resp["text"] == fake_omni.reply_text
+
+
+def test_semantic_endpoint_and_full_duplex_assistant():
+    class _FakeDuplex:
+        def __init__(self, script):
+            self.script = list(script)
+            self.calls = []
+            self.closed = False
+
+        def push_chunk(self, samples_1s, force_listen=False, image_b64=None):
+            self.calls.append({"len": len(samples_1s), "force_listen": force_listen, "has_image": bool(image_b64)})
+            return self.script.pop(0)
+
+        def close(self):
+            self.closed = True
+
+    loud = [0.05] * 1600
+    quiet = [0.0] * 1600
+
+    fake_ep = _FakeDuplex([
+        {"state": "listen", "text": "", "ms": 75},
+        {"state": "listen", "text": "", "ms": 80},
+        {"state": "speak", "text": "好的", "ms": 210},
+    ])
+    with O.SemanticEndpointSession(duplex=fake_ep) as ep:
+        assert ep.push_slice(loud)["endpoint"] is False
+        assert fake_ep.calls[-1]["force_listen"] is True
+        assert ep.push_slice(quiet)["endpoint"] is False
+        r3 = ep.push_slice(quiet)
+        assert r3["endpoint"] is True and r3["reason"] == "semantic_complete"
+    assert fake_ep.closed is True
+
+    fake_asst = _FakeDuplex([
+        {"state": "speak", "text": "可以，语义向量能捕捉含义", "ms": 220},
+        {"state": "listen", "text": "", "ms": 103},
+        {"state": "speak", "text": "好，你把修改提个 PR 过去。", "ms": 197},
+    ])
+    with O.FullDuplexAssistant(duplex=fake_asst) as asst:
+        asst.attach_image_bytes(b"\x89PNGfake")
+        e1 = asst.push_slice(quiet)
+        assert e1["state"] == "speak" and fake_asst.calls[0]["has_image"] is True
+        e2 = asst.push_slice(loud)
+        assert e2["barge_in"] is True and fake_asst.calls[1]["has_image"] is False
+        assert asst.push_slice(quiet)["state"] == "speak"
+        takeaway = asst.format_takeaway()
+        assert "可以，语义向量能捕捉含义" in takeaway
+        assert "好，你把修改提个 PR 过去。" in takeaway
+        assert asst.turns[0]["interrupted"] is True

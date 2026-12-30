@@ -546,19 +546,19 @@ class DuplexSession:
         self.session_id = created.get("session_id") or ""
         self._seq = 0
 
-    def push_chunk(self, samples_1s, force_listen: bool = False) -> dict:
-        """Feed one 16 kHz float32 audio slice and return the model's listen/speak response for this slice."""
+    def push_chunk(self, samples_1s, force_listen: bool = False, image_b64: str | None = None) -> dict:
+        """Feed one 16 kHz float32 audio slice (with optional screen frame) and return listen/speak state."""
         t0 = time.perf_counter()
         self._seq += 1
-        self._ws.send_json({
-            "type": "input.append",
-            "input": {
-                "input_id": f"u{self._seq}",
-                "audio": float32_pcm_b64(samples_1s),
-                "sample_rate": 16000,
-                "force_listen": force_listen,
-            },
-        })
+        inp: dict = {
+            "input_id": f"u{self._seq}",
+            "audio": float32_pcm_b64(samples_1s),
+            "sample_rate": 16000,
+            "force_listen": force_listen,
+        }
+        if image_b64:
+            inp["image"] = image_b64
+        self._ws.send_json({"type": "input.append", "input": inp})
         deltas: list[str] = []
         state = "listen"
         done = False
@@ -597,3 +597,187 @@ class DuplexSession:
 
     def __exit__(self, *_a) -> None:
         self.close()
+
+
+class SemanticEndpointSession:
+    """Hands-free semantic end-of-utterance detector backed by MiniCPM-o's native `full_duplex` mode.
+
+    Instead of cutting off a speaker during a 0.8 s thinking pause (like energy-only VAD), this feeds
+    1-second audio slices into MiniCPM-o 5.5 (`mode="full_duplex"`, `system_prompt=""`):
+      - While the thought is incomplete, MiniCPM-o outputs `<|listen|>` (~70-90 ms) -> `endpoint=False`.
+      - Once the speaker finishes a semantically complete utterance, MiniCPM-o transitions to `speak`
+        (~200 ms) -> fires `endpoint=True` so Blurt's fast dictation pipeline transcribes the full take.
+    """
+
+    def __init__(
+        self,
+        base_url: str | None = None,
+        timeout: float = 15.0,
+        speech_rms: float = 0.006,
+        max_silence_s: int = 3,
+        duplex: DuplexSession | None = None,
+    ):
+        # Empty system_prompt preserves MiniCPM-o 5.5's native <|listen|>/speak turn-taking calibration.
+        self._duplex = duplex or DuplexSession(system_prompt="", base_url=base_url, timeout=timeout)
+        self._speech_rms = speech_rms
+        self._max_silence_s = max(1, int(max_silence_s))
+        self.heard_speech = False
+        self.quiet_slices = 0
+        self.slices_fed = 0
+
+    @staticmethod
+    def _slice_rms(samples) -> float:
+        n = len(samples)
+        if n == 0:
+            return 0.0
+        total = 0.0
+        for v in samples:
+            fv = float(v)
+            total += fv * fv
+        return math.sqrt(total / n)
+
+    def push_slice(self, samples_1s) -> dict:
+        """Feed one 1-second 16 kHz float32 slice and report whether the speaker has semantically finished."""
+        self.slices_fed += 1
+        rms = self._slice_rms(samples_1s)
+        speaking_now = rms >= self._speech_rms
+        if speaking_now:
+            self.heard_speech = True
+            self.quiet_slices = 0
+        elif self.heard_speech:
+            self.quiet_slices += 1
+
+        # Always keep force_listen=True while user is actively vocalizing so we never falsely trigger mid-word.
+        res = self._duplex.push_chunk(samples_1s, force_listen=speaking_now)
+        endpoint = False
+        reason = "listening"
+        if self.heard_speech and not speaking_now and res.get("state") == "speak":
+            endpoint = True
+            reason = "semantic_complete"
+        elif self.heard_speech and self.quiet_slices >= self._max_silence_s:
+            endpoint = True
+            reason = "silence_cap"
+        return {
+            "endpoint": endpoint,
+            "reason": reason,
+            "state": res.get("state", "listen"),
+            "speaking": speaking_now,
+            "rms": round(rms, 5),
+            "ms": res.get("ms", 0),
+        }
+
+    def close(self) -> None:
+        self._duplex.close()
+
+    def __enter__(self) -> "SemanticEndpointSession":
+        return self
+
+    def __exit__(self, *_a) -> None:
+        self.close()
+
+
+class FullDuplexAssistant:
+    """Native full-duplex screen-aware voice assistant session with live barge-in tracking & takeaway export.
+
+    Designed for Blurt's downstream `custom` full-duplex mode:
+      - Streams 1-second microphone slices (plus optional screen snapshot) to local MiniCPM-o 5.5 (`:19095`).
+      - Tracks live state transitions (`listen` -> `speak` -> `barge_in` -> `listen`) and builds a clean
+        turn log that can be pasted directly to the cursor or saved as a note.
+    """
+
+    def __init__(
+        self,
+        base_url: str | None = None,
+        timeout: float = 30.0,
+        speech_rms: float = 0.008,
+        duplex: DuplexSession | None = None,
+    ):
+        self._duplex = duplex or DuplexSession(system_prompt="", base_url=base_url, timeout=timeout)
+        self._speech_rms = speech_rms
+        self._pending_image_b64: str | None = None
+        self._speaking = False
+        self._buf: list[str] = []
+        self.turns: list[dict] = []
+
+    def attach_image_bytes(self, raw_bytes: bytes) -> None:
+        """Attach a screen snapshot (PNG/JPEG) to be delivered on the next audio slice."""
+        if raw_bytes:
+            self._pending_image_b64 = base64.b64encode(raw_bytes).decode("ascii")
+
+    def push_slice(self, samples_1s) -> dict:
+        rms = SemanticEndpointSession._slice_rms(samples_1s)
+        user_speaking = rms >= self._speech_rms
+        img = self._pending_image_b64
+        self._pending_image_b64 = None
+        res = self._duplex.push_chunk(samples_1s, force_listen=False, image_b64=img)
+        state = res.get("state", "listen")
+        txt = (res.get("text") or "").strip()
+        barge_in = False
+
+        if state == "speak" and txt:
+            self._speaking = True
+            self._buf.append(txt)
+        elif state == "listen" and self._speaking:
+            # Assistant stopped speaking — either finished cleanly or cut off by user barge-in.
+            barge_in = user_speaking
+            joined = _join_clauses(self._buf)
+            if joined:
+                self.turns.append({"role": "assistant", "text": joined, "interrupted": barge_in})
+            self._buf.clear()
+            self._speaking = False
+
+        return {
+            "state": state,
+            "text": txt,
+            "barge_in": barge_in,
+            "user_speaking": user_speaking,
+            "ms": res.get("ms", 0),
+        }
+
+    def flush_turns(self) -> list[dict]:
+        if self._buf:
+            joined = _join_clauses(self._buf)
+            if joined:
+                self.turns.append({"role": "assistant", "text": joined, "interrupted": False})
+            self._buf.clear()
+            self._speaking = False
+        return list(self.turns)
+
+    def format_takeaway(self) -> str:
+        """Return a clean plain-text takeaway ready to paste at cursor or save as a note."""
+        turns = self.flush_turns()
+        return "\n".join(t["text"] for t in turns if t.get("text")).strip()
+
+    def close(self) -> None:
+        self.flush_turns()
+        self._duplex.close()
+
+    def __enter__(self) -> "FullDuplexAssistant":
+        return self
+
+    def __exit__(self, *_a) -> None:
+        self.close()
+
+
+def main() -> int:
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "health"
+    if cmd == "health":
+        ok = health(timeout=1.0)
+        print(json.dumps({"ok": ok, "url": default_url()}, ensure_ascii=False))
+        return 0 if ok else 1
+    if cmd == "duplex-check":
+        # Smoke-test native full_duplex session init + 1s silent <|listen|> probe
+        try:
+            with DuplexSession(system_prompt="", timeout=10.0) as sess:
+                res = sess.push_chunk(array.array("f", [0.0] * 16000), force_listen=True)
+            print(json.dumps({"ok": True, "url": default_url(), "session_id": sess.session_id, "probe": res}, ensure_ascii=False))
+            return 0
+        except Exception as e:
+            print(json.dumps({"ok": False, "url": default_url(), "error": str(e)}, ensure_ascii=False))
+            return 1
+    print(json.dumps({"ok": False, "error": "usage: omni_asr.py health | duplex-check"}))
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
