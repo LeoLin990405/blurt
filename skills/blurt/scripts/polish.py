@@ -1671,17 +1671,23 @@ class Engine:
         model (§Cloud polish) does it instead; any failure there → the local model, as before (`cloud_error`).
         `local_fallback` False (Windows: there is no local polish model): the cloud's failure is the answer — its code
         is the reason and `cloud_error` (offline, timeout, auth …), not "model_missing" for a model that never exists."""
+        import homelab_route
+        vd_route = homelab_route.route("voice_dictation", caller="blurt", allow_cloud=True)
+        vd_meta = homelab_route.compact_meta(vd_route) if vd_route.get("source") != "disabled" else None
+        vd_skip_local = vd_route.get("decision") in ("cloud_fallback", "blocked")
         if cloud:
             def ask():
                 return cloud_polish(text, terms, context, variant, cloud, "light", timeout)
 
             def local():
                 return self.polish(text, model_id, None, terms, context, variant)
-            if not local_fallback or not (model_id or selected()):
+            if not local_fallback or not (model_id or selected()) or vd_skip_local:
                 res = ask()
+                if vd_meta and "homelab_route" not in res:
+                    res = {**res, "homelab_route": vd_meta}
                 if not res.get("fell_back"):
                     return res
-                if not local_fallback:
+                if not local_fallback or vd_skip_local:
                     return {**res, "cloud_error": res.get("cloud_error") or res.get("reason")}
                 try:
                     return after_cloud(res, local())
@@ -1690,8 +1696,13 @@ class Engine:
                         raise
                     return {**res, "cloud_error": res.get("cloud_error") or res.get("reason")}
             return hedged(ask, local, *cloud_patience(text))
+        if vd_route.get("decision") == "blocked":
+            raw = (text or "").strip()
+            return {"ok": True, "raw": raw, "text": raw, "polished": None, "fell_back": True,
+                    "reason": "homelab_blocked", "error": vd_route.get("reason"), "terms": [],
+                    "context": bool(context_text(context)), "ms": 0, "homelab_route": vd_meta}
         if variant == "terminal" and (res := self._terminal(text, model_id, timeout, terms, context)):
-            return res
+            return {**res, "homelab_route": vd_meta} if vd_meta else res
         res = self._light(text, model_id, timeout, terms, context, variant)
         if res.get("fell_back") and res.get("reason") in CONTEXT_FAULTS and context:
             # the model followed the context instead of the dictation: once more without it (only then: ~0.1–0.2 s)
@@ -1699,7 +1710,8 @@ class Engine:
             if not again.get("fell_back"):
                 res = {**again, "context": res.get("context"), "retried": res["reason"],
                        "ms": res.get("ms", 0) + again.get("ms", 0)}
-        return self.cased(res, context, vocab.load() if terms is None else vocab.normalize(terms))
+        out = self.cased(res, context, vocab.load() if terms is None else vocab.normalize(terms))
+        return {**out, "homelab_route": vd_meta} if vd_meta else out
 
     def _terminal(self, text: str, model_id: str | None, timeout: float | None, terms: list | None,
                   context: dict | str | None) -> dict | None:
@@ -1865,6 +1877,10 @@ class Engine:
         app skipped that call at key-up): the cloud does Light's job in the same call; the local fall-back runs Light
         first, as before. `layout` "auto": the cloud decides between one paragraph, paragraphs and a list
         (polish_cloud.auto_messages); its answer says so (`layout`), the local model's doesn't."""
+        import homelab_route
+        vd_route = homelab_route.route("voice_dictation", caller="blurt", allow_cloud=True)
+        vd_meta = homelab_route.compact_meta(vd_route) if vd_route.get("source") != "disabled" else None
+        vd_skip_local = vd_route.get("decision") in ("cloud_fallback", "blocked")
         if cloud:
             def ask():
                 r = cloud_polish(text, terms, context, variant, cloud,
@@ -1874,11 +1890,13 @@ class Engine:
             def local():
                 src = self.polish(text, model_id, None, terms, context, variant).get("text") or text if light else text
                 return self.structure(src, model_id, timeout, terms, context)
-            if not local_fallback or not (model_id or selected()):
+            if not local_fallback or not (model_id or selected()) or vd_skip_local:
                 res = ask()
+                if vd_meta and "homelab_route" not in res:
+                    res = {**res, "homelab_route": vd_meta}
                 if not res.get("fell_back"):
                     return res
-                if not local_fallback:
+                if not local_fallback or vd_skip_local:
                     return {**res, "cloud_error": res.get("cloud_error") or res.get("reason")}
                 try:
                     return after_cloud(res, local())
@@ -1887,8 +1905,14 @@ class Engine:
                         raise
                     return {**res, "cloud_error": res.get("cloud_error") or res.get("reason")}
             return hedged(ask, local, *cloud_patience(text))
+        if vd_route.get("decision") == "blocked":
+            src = (text or "").strip()
+            return {"ok": True, "raw": src, "text": src, "structured": None, "list": False, "fell_back": True,
+                    "reason": "homelab_blocked", "error": vd_route.get("reason"), "model": None, "ms": 0,
+                    "homelab_route": vd_meta}
         res = self._structure(text, model_id, timeout, terms, context)
-        return res if res.get("list") else self.cased(res, context, vocab.load() if terms is None else vocab.normalize(terms))
+        out = res if res.get("list") else self.cased(res, context, vocab.load() if terms is None else vocab.normalize(terms))
+        return {**out, "homelab_route": vd_meta} if vd_meta else out
 
     def _structure(self, text: str, model_id: str | None = None, timeout: float | None = None,
                    terms: list | None = None, context: dict | str | None = None) -> dict:
@@ -2152,8 +2176,39 @@ def cloud_polish(text: str, terms: list | None, context: dict | str | None, vari
             msgs = messages(raw, mode="structure")
         else:
             msgs = polish_cloud.messages(raw, [t["term"] for t in use], ctx, variant)
-        r = polish_cloud.complete(cfg, msgs, min(timeout or limit, limit) if structured else limit,
-                                  max_tokens=int(len(raw) * 2) + 200)
+
+        eff_timeout = min(timeout or limit, limit) if structured else limit
+        max_tok = int(len(raw) * 2) + 200
+        if polish_cloud.on_this_computer(cfg["base_url"]):
+            import homelab_route
+            hr = homelab_route.route("heavy_reasoning", caller="blurt", allow_cloud=True)
+            if hr.get("source") != "disabled":
+                res["homelab_route"] = homelab_route.compact_meta(hr)
+            h_dec = hr.get("decision") or "local_direct"
+            if h_dec in ("local_queued", "cloud_fallback", "blocked"):
+                homelab_route.audit_event({
+                    "lane": "heavy_reasoning", "action": "downgrade_local_polish",
+                    "decision": h_dec, "model": cfg["model"], "reason": hr.get("reason"),
+                })
+                res.update(fell_back=True, reason="homelab_" + h_dec, error=str(hr.get("reason") or h_dec)[:200])
+                return {**res, "ms": int((time.perf_counter() - t0) * 1000)}
+            sel = hr.get("selected") if isinstance(hr.get("selected"), dict) else {}
+            if sel.get("requireLease") and sel.get("nodeId") == "m5":
+                with homelab_route.acquire_gpu_lease(
+                    model=cfg["model"],
+                    estimated_vram_gb=sel.get("estimatedVramGb") or 20,
+                    owner="blurt",
+                    workload=sel.get("workload") or "interactive",
+                    wait_ms=0,
+                ) as lease:
+                    if lease.get("busy"):
+                        res.update(fell_back=True, reason="homelab_lease_busy", error=str(lease.get("reason") or "lease_busy")[:200])
+                        return {**res, "ms": int((time.perf_counter() - t0) * 1000)}
+                    r = polish_cloud.complete(cfg, msgs, eff_timeout, max_tokens=max_tok)
+            else:
+                r = polish_cloud.complete(cfg, msgs, eff_timeout, max_tokens=max_tok)
+        else:
+            r = polish_cloud.complete(cfg, msgs, eff_timeout, max_tokens=max_tok)
     except polish_cloud.CloudError as e:
         res.update(fell_back=True, reason="cloud_" + e.code, error=str(e)[:200])
         return {**res, "ms": int((time.perf_counter() - t0) * 1000)}

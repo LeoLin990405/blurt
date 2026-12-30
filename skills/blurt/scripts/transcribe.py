@@ -2852,6 +2852,7 @@ class MiniCpmOmni:
         self.terms: list[str] = []
         self.field = ""
         self.utterances = False
+        self.last_route: dict | None = None
 
     def set_vocab(self, terms: list[dict]) -> bool:
         self.terms = [t["term"] for t in terms if t.get("term")]
@@ -2860,11 +2861,27 @@ class MiniCpmOmni:
     def set_field(self, text: str) -> None:
         self.field = (text or "").strip()
 
+    def _resolve_url(self) -> str:
+        """Consult Homelab OS `/mcp` (`omni_realtime`) before hitting local llama-omni-server."""
+        import homelab_route
+        dec = homelab_route.route("omni_realtime", caller="blurt", allow_cloud=True)
+        meta = homelab_route.compact_meta(dec) if dec.get("source") != "disabled" else None
+        self.last_route = meta
+        decision = dec.get("decision") or "local_direct"
+        if decision in ("cloud_fallback", "local_queued", "blocked"):
+            raise Fail(f"homelab route {decision}: {dec.get('reason') or 'm5 busy'}", "homelab_" + decision)
+        sel = dec.get("selected") if isinstance(dec.get("selected"), dict) else {}
+        routed_ep = (sel.get("endpoint") or "").strip()
+        if not (os.environ.get("BLURT_OMNI_URL") or "").strip() and routed_ep.startswith(("http://", "https://", "ws://", "wss://")):
+            return routed_ep.rstrip("/")
+        return self.url
+
     def open(self, timeout: float = 15.0) -> _OmniStream:
+        url = self._resolve_url()
         sess = self._omni.StreamingDictationSession(
             vocab_terms=self.terms,
             field=self.field,
-            base_url=self.url,
+            base_url=url,
             timeout=max(timeout, 30.0),
         )
         return _OmniStream(sess)
@@ -2872,9 +2889,10 @@ class MiniCpmOmni:
     def transcribe(self, x: np.ndarray) -> list[tuple]:
         if len(x) == 0:
             return []
+        url = self._resolve_url()
         try:
             r = self._omni.transcribe_turn(x, vocab_terms=self.terms, field=self.field,
-                                           base_url=self.url, timeout=30.0)
+                                           base_url=url, timeout=30.0)
         except self._omni.OmniError as e:
             raise Fail(str(e), e.code) from None
         text = (r.get("text") or "").strip()
@@ -4429,13 +4447,41 @@ def _is_cloud_model(model_id: str | None) -> bool:
 def serve_cloud_second(conn: socket.socket, req: dict, model_id: str) -> None:
     """Run a cloud secondary/tertiary ASR request on its own thread without blocking MLX GPU or mutating server state."""
     t0 = time.perf_counter()
+    route_meta: dict | None = None
+    downgraded_from: str | None = None
     try:
         with conn:
             conn.settimeout(30)
+            eff_model_id = model_id
+            m_info = entry(model_id) if model_id else None
+            if m_info and m_info.get("backend") == "minicpm-omni":
+                import homelab_route
+                dec = homelab_route.route("omni_realtime", caller="blurt", allow_cloud=True)
+                if dec.get("source") != "disabled":
+                    route_meta = homelab_route.compact_meta(dec)
+                decision = dec.get("decision") or "local_direct"
+                if decision == "cloud_fallback" and os.environ.get("DASHSCOPE_API_KEY"):
+                    eff_model_id = "qwen3-asr-flash"
+                    downgraded_from = model_id
+                    homelab_route.audit_event({
+                        "lane": "omni_realtime", "action": "downgrade_third_asr_to_cloud",
+                        "from": model_id, "to": eff_model_id, "reason": dec.get("reason"),
+                    })
+                elif decision in ("cloud_fallback", "local_queued", "blocked"):
+                    homelab_route.audit_event({
+                        "lane": "omni_realtime", "action": "skip_third_asr_local_omni",
+                        "decision": decision, "reason": dec.get("reason"),
+                    })
+                    resp = {"ok": False, "error": f"homelab route {decision}: {dec.get('reason') or 'm5 busy'}",
+                            "code": "homelab_" + decision}
+                    if route_meta:
+                        resp["homelab_route"] = route_meta
+                    conn.sendall((json.dumps(resp, ensure_ascii=False) + "\n").encode())
+                    return
             wav = Path(req["wav"])
             x = read_wav(wav)
             sec_lang = normalize_second_language(req.get("language"))
-            a = argparse.Namespace(backend=None, model=None, model_id=model_id, language=sec_lang, prompt=None)
+            a = argparse.Namespace(backend=None, model=None, model_id=eff_model_id, language=sec_lang, prompt=None)
             name = resolve_backend(a, "note")
             backend = make_backend(name, a, "note")
             biased = bias(backend, req.get("vocab"), None, req.get("hint"), req.get("app"))
@@ -4449,13 +4495,20 @@ def serve_cloud_second(conn: socket.socket, req: dict, model_id: str) -> None:
                 "model": a.model_id, "audio_seconds": round(len(x) / SR, 2),
                 "load_ms": 0, "cloud": True, "biased": biased,
             }
+            if route_meta or getattr(backend, "last_route", None):
+                resp["homelab_route"] = route_meta or getattr(backend, "last_route", None)
+            if downgraded_from:
+                resp["homelab_downgraded_from"] = downgraded_from
             if pri := req.get("primary"):
                 import dual_asr
                 resp["dual"] = dual_asr.compare(pri, text, vocab=req.get("vocab"), model=a.model_id)
             conn.sendall((json.dumps(resp, ensure_ascii=False) + "\n").encode())
     except Fail as e:
         with contextlib.suppress(OSError):
-            conn.sendall((json.dumps({"ok": False, "error": str(e), "code": e.code}, ensure_ascii=False) + "\n").encode())
+            err_resp: dict = {"ok": False, "error": str(e), "code": e.code}
+            if route_meta:
+                err_resp["homelab_route"] = route_meta
+            conn.sendall((json.dumps(err_resp, ensure_ascii=False) + "\n").encode())
     except Exception as e:  # noqa: BLE001
         with contextlib.suppress(OSError):
             conn.sendall((json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"[:300], "code": "error"},
