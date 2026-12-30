@@ -22,6 +22,11 @@ import re
 import unicodedata
 from pathlib import Path
 
+try:
+    import vocab_ontology as _vocab_ontology
+except ImportError:  # standalone import without scripts/ on sys.path
+    _vocab_ontology = None
+
 _CJK = r"㐀-䶿一-鿿豈-﫿"
 _CJK_RE = re.compile(rf"[{_CJK}]")
 _WORD = re.compile(r"[A-Za-z0-9]+(?:['’][A-Za-z]+)?")
@@ -161,13 +166,30 @@ def sounds_in(term: str, text: str) -> str | None:
 
 
 # ------------------------------------------------------------------ which terms matter now
-def ranked(terms: list[dict], raw: str = "", context: str = "", limit: int = MAX_TERMS) -> list[dict]:
+def ranked(
+    terms: list[dict],
+    raw: str = "",
+    context: str = "",
+    limit: int = MAX_TERMS,
+    app: str = "",
+    ontology: dict | bool | None = None,
+) -> list[dict]:
     """Relevant first: a sounds-like heard in `raw`, a term (or something spelled like it) in `raw` or the context,
-    then manual before learned before project; the most used of those when there are more than `limit`. Within the
-    same relevance and source, by name: the order never depends on the hit counts."""
+    plus lightweight ontology domain & 1-hop neighbor affinity when `$BLURT_HOME/dictation/ontology_index.json` is
+    present, then manual before learned before project; the most used of those when there are more than `limit`.
+    Within the same relevance and source, by name: the order never depends on the hit counts."""
     low_raw = unicodedata.normalize("NFKC", raw or "").lower()
     low_ctx = unicodedata.normalize("NFKC", context or "").lower()
     words = [w.lower() for w in _WORD.findall(low_raw)]
+
+    onto_idx = None
+    if ontology is not False and _vocab_ontology is not None:
+        onto_idx = ontology if isinstance(ontology, dict) else _vocab_ontology.load()
+    active_domains, anchor_keys, is_casual = (
+        _vocab_ontology.detect_active_domains(onto_idx, raw=raw, context=context, app=app)
+        if onto_idx else (set(), set(), False)
+    )
+    nb_boosts = _vocab_ontology.neighbor_boosts(onto_idx, anchor_keys) if onto_idx else {}
 
     def score(t: dict) -> tuple:
         s = 0
@@ -180,6 +202,8 @@ def ranked(terms: list[dict], raw: str = "", context: str = "", limit: int = MAX
             s += 3
         if k in low_ctx:
             s += 2
+        if onto_idx is not None:
+            s += _vocab_ontology.ontology_adjustment(onto_idx, t["term"], active_domains, nb_boosts, is_casual, s)
         src = {"manual": 2, "learned": 1}.get(t.get("source"), 0)
         return (-s, -src, -t.get("hits", 0))
 
@@ -188,6 +212,26 @@ def ranked(terms: list[dict], raw: str = "", context: str = "", limit: int = MAX
     # send the same terms in the same order (v0.9 dogfood: the order alone moved the language tag)
     chosen = sorted(terms, key=score)[:limit]
     return sorted(chosen, key=lambda t: (score(t)[:2], t["term"].casefold(), t["term"]))
+
+
+def expand_relevant(
+    all_terms: list[dict],
+    matched: list[dict],
+    raw: str = "",
+    context: str = "",
+    app: str = "",
+    ontology: dict | bool | None = None,
+    max_neighbors: int = 6,
+) -> list[dict]:
+    """Supplement `relevant()` matches with 1-hop ontology neighbors of anchor terms found in `raw`/`context`."""
+    if ontology is False or _vocab_ontology is None:
+        return matched
+    onto_idx = ontology if isinstance(ontology, dict) else _vocab_ontology.load()
+    if not onto_idx:
+        return matched
+    return _vocab_ontology.expand_relevant(
+        all_terms, matched, raw=raw, context=context, app=app, index=onto_idx, max_neighbors=max_neighbors
+    )
 
 
 def relevant(terms: list[dict], raw: str = "", context: str = "") -> list[dict]:

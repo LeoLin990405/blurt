@@ -1722,8 +1722,10 @@ class Engine:
             return None
         t0 = time.perf_counter()
         vctx = context_for_vocab(context)
-        use = vocab.ranked(vocab.relevant(vocab.load() if terms is None else vocab.normalize(terms), raw, vctx),
-                           raw, vctx)
+        vapp = str(context.get("app") or "") if isinstance(context, dict) else ""
+        all_t = vocab.load() if terms is None else vocab.normalize(terms)
+        rel = vocab.expand_relevant(all_t, vocab.relevant(all_t, raw, vctx), raw, vctx, app=vapp)
+        use = vocab.ranked(rel, raw, vctx, app=vapp)
         res = {"ok": True, "raw": raw, "text": raw, "polished": None, "fell_back": False, "reason": None, "model": None,
                "terms": [], "context": bool(context_text(context)), "terminal": True}
         try:
@@ -1765,7 +1767,9 @@ class Engine:
         # only the words this dictation may need (heard, spelled alike, or in the field): the speech model was already
         # biased toward all of them
         vctx = context_for_vocab(context)
-        use = vocab.ranked(vocab.relevant(all_terms, raw, vctx), raw, vctx)
+        vapp = str(context.get("app") or "") if isinstance(context, dict) else ""
+        rel = vocab.expand_relevant(all_terms, vocab.relevant(all_terms, raw, vctx), raw, vctx, app=vapp)
+        use = vocab.ranked(rel, raw, vctx, app=vapp)
         try:
             self._ready(res, model_id)
             # the deadline starts once the model is loaded: a load never counts against the polish timeout
@@ -2227,7 +2231,9 @@ def cloud_polish(text: str, terms: list | None, context: dict | str | None, vari
     all_terms = vocab.load() if terms is None else vocab.normalize(terms)
     ctx = context if isinstance(context, dict) else ({"title": context} if context else None)
     vctx = context_for_vocab(ctx)
-    use = vocab.ranked(vocab.relevant(all_terms, raw, vctx), raw, vctx)
+    vapp = str(ctx.get("app") or "") if isinstance(ctx, dict) else ""
+    rel = vocab.expand_relevant(all_terms, vocab.relevant(all_terms, raw, vctx), raw, vctx, app=vapp)
+    use = vocab.ranked(rel, raw, vctx, app=vapp)
     try:
         cfg = polish_cloud.settings(cloud)
         res["model"] = cfg["provider"] + ":" + cfg["model"]

@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 import homelab_route
+import vocab_ontology
 
 DEFAULT_MEMFW_BIN = Path.home() / ".local" / "bin" / "memfw"
 DEFAULT_VAULTS = (
@@ -581,6 +582,12 @@ def main(argv: list[str] | None = None) -> int:
     p_sync.add_argument("--max-terms", type=int, default=60)
     p_sync.add_argument("--dry-run", action="store_true")
 
+    p_onto = sub.add_parser("sync-ontology", help="Compile read-only Hotword <-> Ontology sidecar index from memfw concepts")
+    p_onto.add_argument("--vault", default=None)
+    p_onto.add_argument("--vocab-path", default=None)
+    p_onto.add_argument("--out", default=None)
+    p_onto.add_argument("--dry-run", action="store_true")
+
     p_rec = sub.add_parser("recall", help="Read-only recall from memfw vault")
     p_rec.add_argument("query")
     p_rec.add_argument("-n", "--limit", type=int, default=4)
@@ -604,6 +611,16 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if args.cmd == "sync-vocab":
         res = sync_vocab(vault=args.vault, min_docs=args.min_docs, max_terms=args.max_terms, dry_run=args.dry_run)
+        if res.get("ok"):
+            vpath = resolve_vault(args.vault)
+            vp = Path(res["vocab_path"]) if res.get("vocab_path") else (blurt_home() / "dictation" / "vocabulary.json")
+            res["ontology"] = vocab_ontology.compile_ontology_index(vpath, vp, dry_run=args.dry_run)
+    elif args.cmd == "sync-ontology":
+        vpath = resolve_vault(args.vault)
+        vp = Path(os.path.expanduser(args.vocab_path)) if args.vocab_path else (blurt_home() / "dictation" / "vocabulary.json")
+        op = Path(os.path.expanduser(args.out)) if args.out else None
+        res = vocab_ontology.compile_ontology_index(vpath, vp, out_path=op, dry_run=args.dry_run)
+        audit_log({"cmd": "sync_ontology", "concepts": res.get("concepts_total"), "linked": res.get("terms_linked_to_concepts"), "dry_run": args.dry_run})
     elif args.cmd == "recall":
         res = {"ok": True, "query": args.query, "hits": recall(args.query, limit=args.limit, vault=args.vault)}
     elif args.cmd == "stage":

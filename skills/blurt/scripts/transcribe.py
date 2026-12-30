@@ -4099,14 +4099,14 @@ def word_limit(backend, prior: str | None = None) -> int:
     return min(PRIOR_TERMS, cap) if prior else cap
 
 
-def request_words(backend, vocab, prior: str | None = None, hint: str | None = None) -> Words:
+def request_words(backend, vocab, prior: str | None = None, hint: str | None = None, app: str | None = None) -> Words:
     """The request's words for this backend, the most relevant first to make the cut (dictation_vocab.ranked).
     A backend whose words are built into it (`sticky_vocab`: another list is ~3 s of CPU) keeps the list it has until the
     user's words change or a word on the screen (`hint`) isn't in it; then the list is chosen anew for this request. The
     text so far (`prior`) doesn't start a change, so a take costs one at most, on its first piece.
     docs/design/windows-models.md §The words."""
     terms = dictation_vocab.load() if vocab is True else dictation_vocab.normalize(vocab) if vocab else []
-    use = Words(dictation_vocab.ranked(terms, prior or "", hint or "", word_limit(backend, prior)))
+    use = Words(dictation_vocab.ranked(terms, prior or "", hint or "", word_limit(backend, prior), app=app or ""))
     use.known = frozenset(t["term"] for t in terms)
     have = getattr(backend, "words", None)
     if getattr(backend, "sticky_vocab", False) and have and have.known == use.known:
@@ -4123,7 +4123,7 @@ def bias(backend, vocab, prior: str | None = None, hint: str | None = None, app:
     contextual-earnings22) — with the app's name first. True when the backend was biased."""
     if not hasattr(backend, "set_vocab"):
         return False
-    use = request_words(backend, vocab, prior, hint)
+    use = request_words(backend, vocab, prior, hint, app=app)
     limit = word_limit(backend, prior)
     if use and getattr(backend, "sticky_vocab", False):
         backend.words = use
