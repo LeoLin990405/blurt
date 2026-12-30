@@ -152,7 +152,7 @@ extension Dictation {
         if let t = Dictation.typeBy, t <= 0 { return nil }
         var extra = 0.0
         if take.stream.opt.localSecond != nil { extra += 1.5 }
-        if take.stream.opt.cloudThird != nil { extra += 1.2 }
+        if take.stream.opt.cloudThird != nil { extra += 1.8 }
         return DictationHurry(limit: Dictation.typeBy, listAsked: take.style?.style == .structured,
                               cloud: take.stream.opt.cloud != nil, seconds: take.duration, extraASR: extra)
     }

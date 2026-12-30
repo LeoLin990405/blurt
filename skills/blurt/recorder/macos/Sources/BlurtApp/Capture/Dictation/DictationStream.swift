@@ -124,9 +124,9 @@ final class DictationStream {
     /// The longest polish waits for a window's second transcript (macOS's recogniser: ~0.2 s; local secondary ASR: ~1 s).
     static let secondWait = 2.0
     static let localSecondWait = 6.0
-    /// Extra wait budget (after local dual-ASR finishes) for the parallel cloud 3rd recognizer; if cloud is slower
-    /// or offline, polish proceeds immediately with local dual-ASR.
-    static let thirdExtraWait = 1.2
+    /// Extra wait budget (after local dual-ASR finishes) for the parallel 3rd recognizer (cloud or local MiniCPM-o);
+    /// if slower or offline, polish proceeds immediately with local dual-ASR.
+    static let thirdExtraWait = 1.8
     private var secondWaitSeconds: Double { opt.localSecond != nil ? DictationStream.localSecondWait : DictationStream.secondWait }
 
     /// One piece of the recording and what became of it.
