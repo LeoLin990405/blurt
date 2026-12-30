@@ -331,6 +331,8 @@ public final class HotkeyCenter {
         case edit
         /// ⌥W: add the currently selected word/phrase to Dictation Words (issue #183)
         case addWord = "add_word"
+        /// ⌥⇧F: open/toggle the local MiniCPM-o 5.5 Full-Duplex Voice Assistant panel
+        case duplexAssistant = "duplex_assistant"
         /// ⌥C: copy the text in an area of the screen (macOS only; ScreenText, docs/design/screen-text.md)
         case text
         /// ⌥T: the same, translated (zh ↔ en; the cloud polish model or the local one)
@@ -352,6 +354,7 @@ public final class HotkeyCenter {
             case .reformat: return "L"
             case .edit: return "E"
             case .addWord: return "W"
+            case .duplexAssistant: return "F"
             case .text: return "C"
             case .translateText: return "T"
             }
@@ -371,13 +374,15 @@ public final class HotkeyCenter {
             case .reformat: return Loc.t("capture.action.reformat", table: "Capture")
             case .edit: return Loc.t("capture.action.edit", table: "Capture")
             case .addWord: return Loc.t("capture.action.add_word", table: "Capture")
+            case .duplexAssistant: return Loc.t("capture.action.duplex_assistant", table: "Capture")
             case .text: return Loc.t("capture.action.text", table: "Capture")
             case .translateText: return Loc.t("capture.action.translate", table: "Capture")
             }
         }
         /// Only the menu-bar app registers these (a recording started from the chat has no menu or window to open).
-        public var residentOnly: Bool { [.toggleRecord, .openMenu, .openMain, .voice, .project, .cards, .reformat, .edit, .addWord, .text, .translateText].contains(self) }
+        public var residentOnly: Bool { [.toggleRecord, .openMenu, .openMain, .voice, .project, .cards, .reformat, .edit, .addWord, .duplexAssistant, .text, .translateText].contains(self) }
         public var defaultCombo: KeyCombo? {
+            if self == .duplexAssistant { return KeyCombo(mods: optionKey | shiftKey, key: "F") }
             // ⌥E is how é is typed on a US keyboard
             let mods = self == .edit && defaultHotkeyMods == optionKey && Action.typesAccents(Locale.preferredLanguages) ? optionKey | shiftKey : defaultHotkeyMods
             return defaultKey.flatMap { KeyCombo(mods: mods, key: $0) }
@@ -810,7 +815,7 @@ public final class HotkeyCenter {
 
     /// The ⌥⇧ defaults an older build holds (it had no "cards", "reformat" or "edit" action yet).
     static var legacyKeys: Set<KeyCombo> {
-        Set(Action.allCases.filter { $0 != .cards && $0 != .reformat && $0 != .edit && $0 != .addWord }.compactMap { a in a.defaultKey.flatMap { KeyCombo(mods: optionKey | shiftKey, key: $0) } })
+        Set(Action.allCases.filter { $0 != .cards && $0 != .reformat && $0 != .edit && $0 != .addWord && $0 != .duplexAssistant }.compactMap { a in a.defaultKey.flatMap { KeyCombo(mods: optionKey | shiftKey, key: $0) } })
     }
 
     /// Every other running Blurt: the registry's live entries (any bundle id; `isLive` — the pid still runs the Blurt

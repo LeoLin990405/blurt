@@ -25,6 +25,7 @@ extension HotkeyCenter.Action {
         case .reformat: return .reformat
         case .edit: return .edit
         case .addWord: return .addWord
+        case .duplexAssistant: return nil
         case .text: return .text
         case .translateText: return .translateText
         }

@@ -437,3 +437,5 @@
 "capture.action.edit.detail" = "说出要改的地方，即可修改选中的文字或光标前的文字。";
 "capture.action.add_word" = "选中词加入词库";
 "capture.action.add_word.detail" = "把任意 App 里选中的词快速加入听写词库。";
+"capture.action.duplex_assistant" = "全双工看屏助手";
+"capture.action.duplex_assistant.detail" = "打开本地 MiniCPM-o 5.5 悬浮窗，随时结合屏幕进行全双工语音对话。";

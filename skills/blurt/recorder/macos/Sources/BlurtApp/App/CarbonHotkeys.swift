@@ -37,7 +37,9 @@ func installHotkeyHandler() {
             }
             return
         }
-        if let k = a.hk { hotkeyHandler?(k) } else if a == .openMain { AppEnvironment.mainWindow?.show() }
+        if let k = a.hk { hotkeyHandler?(k) }
+        else if a == .openMain { AppEnvironment.mainWindow?.show() }
+        else if a == .duplexAssistant { MainActor.assumeIsolated { DuplexAssistantPanel.shared.toggleFromHotkey() } }
     }
     c.onRelease = { a in
         if a == .voice { VoiceInput.shared.released() }

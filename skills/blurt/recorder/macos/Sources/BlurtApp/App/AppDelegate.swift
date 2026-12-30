@@ -1116,6 +1116,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         addWaitingMenuItems(menu)
         let duplexItem = add(T("dictation.menu.duplex_assistant"), #selector(mDuplexAssistant))
+        duplexItem.showHotkey(.duplexAssistant)
         duplexItem.image = App.menuSymbol("waveform.circle")
         if AppEnvironment.mainWindow != nil, recording {
             for j in JobStore.shared.active.prefix(5) {

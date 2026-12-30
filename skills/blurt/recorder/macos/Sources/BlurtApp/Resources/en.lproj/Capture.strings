@@ -437,3 +437,5 @@
 "capture.action.edit.detail" = "Say what to change in the selected text or the text before the cursor.";
 "capture.action.add_word" = "Add selected word to Words";
 "capture.action.add_word.detail" = "Adds the selected term in any app to Dictation Words.";
+"capture.action.duplex_assistant" = "Full-Duplex Voice Assistant";
+"capture.action.duplex_assistant.detail" = "Opens the local MiniCPM-o 5.5 floating assistant window for screen-aware voice conversation.";

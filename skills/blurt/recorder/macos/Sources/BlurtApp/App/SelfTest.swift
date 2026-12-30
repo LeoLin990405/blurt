@@ -102,6 +102,8 @@ func runSelfTest(_ args: [String]) -> Never {
           && DictationVocabulary.quickAddCandidates("这是一整段带句号的话。不应该加进词库。") == []
           && HotkeyCenter.Action.addWord.defaultKey == "W"
           && Capability.owner(of: .addWord) == .dictation)
+    check("duplex_assistant_hotkey", HotkeyCenter.Action.duplexAssistant.defaultCombo?.spec == "opt+shift+F"
+          && Capability.owner(of: .duplexAssistant) == .dictation)
     try? FileManager.default.removeItem(at: vocab.url.deletingLastPathComponent())
 
     // KeyCombo / Config

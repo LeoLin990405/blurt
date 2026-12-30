@@ -413,6 +413,14 @@ final class DuplexAssistantPanel: NSObject, NSWindowDelegate {
         self.panel = p
     }
 
+    func toggleFromHotkey() {
+        if let p = panel, p.isVisible, !model.isRunning {
+            p.orderOut(nil)
+            return
+        }
+        show()
+    }
+
     func stopIfRunning() {
         model.stop()
     }

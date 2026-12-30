@@ -857,6 +857,7 @@ struct ShortcutsPane: View {
                     row(.edit)
                     row(.reformat)          // ⌥L: the last dictation in another style
                     row(.addWord)           // ⌥W: add the selected word in any app to Dictation Words
+                    row(.duplexAssistant)   // ⌥⇧F: open/toggle the local MiniCPM-o 5.5 Full-Duplex Voice Assistant
                 }
             }
             SettingsGroup("shortcuts.open") {
