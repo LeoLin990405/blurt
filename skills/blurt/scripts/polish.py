@@ -278,7 +278,9 @@ def guard(raw: str, out: str, allowed: set[str] | None = None, terms: list[str] 
     raw_u, out_u, core_u = units(raw), units(out_for_units), units(core)
     n_raw, n_core, n_out = len(raw_u), len(core_u), len(out_u)
     raw_set, out_set = set(raw_u), set(out_u)
-    allowed = allowed or set()
+    allowed = set(allowed or ())
+    if raw_set & {"他", "她", "它"}:
+        allowed |= {"他", "她", "它"}
     novel = [u for u in out_u if u not in raw_set and not u.isdigit() and u not in allowed]
     stats = {"raw": n_raw, "core": n_core, "out": n_out, "novel": len(novel), "novel_units": novel[:12]}
     if allowed:
@@ -645,7 +647,7 @@ Then:
 - fix punctuation across what are just pauses in speech; don't end a sentence at a pause unless the sentence is complete (a full stop in the middle of a clause goes: 等我回到家以后。再慢慢整理 → 等我回到家以后再慢慢整理), and a capital the recognizer gave a word only because a pause came before it goes too;
 - write a number in digits where a writer would — amounts, durations, versions, sizes, model names — changing only the number, never its value or the words around it (四十八小时 → 48 小时, 五百块 → 500 块, 一万多 → 1 万多, 三D → 3D, 五点六K → 5.6K, V 二 → V2); a numeral that is part of a word stays (一下, 一些, 一起, 一方面, 上一个, 三言两语);
 - letters spelled out one by one are one word: A I → AI, C L I → CLI, H T M L → HTML, and a name spelled out is written as the name;
-- fix words the recognizer obviously misheard (wrong homophones).
+- fix words the recognizer obviously misheard (wrong homophones), and disambiguate Chinese 他 / 她 / 它 ONLY when an explicit antecedent appears in the sentence or context (animals, objects, software, models, or machines → 它; explicitly female person → 她; if unclear or absent, keep 他 and never guess).
 
 Apart from the fillers and stutters, every word stays, in the order it was said. Self-corrections are not fillers: when the speaker changes their mind or restates something, keep what they said first, the words with which they corrected themselves, and the new version — all of it, just punctuated; the reader decides which version counts, not you. Never remove a phrase that carries meaning, even when the sentence sounds clumsy with it: a condition (短的时候, if it fails), a contrast, an alternative (或者…, or), a name, a number.
 

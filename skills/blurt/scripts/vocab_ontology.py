@@ -111,7 +111,13 @@ _CONCEPT_CLASS_DOMAINS: dict[str, list[str]] = {
     "Tool": ["agent_dev"],
 }
 
+_NON_HUMAN_ENTITY_TYPES: frozenset[str] = frozenset({
+    "Host", "Infra", "Model", "Tool", "Project", "Repo", "Course", "University", "Agent", "Pet",
+})
+_VALID_PRONOUNS: frozenset[str] = frozenset({"他", "她", "它"})
+
 _CACHE: dict[str, Any] = {"path": None, "mtime_ns": None, "data": None}
+_PRONOUN_CACHE: dict[str, Any] = {"path": None, "mtime_ns": None, "data": {}}
 
 
 def ontology_file() -> Path:
@@ -121,6 +127,82 @@ def ontology_file() -> Path:
     except ImportError:
         home = Path(os.environ.get("BLURT_HOME") or (Path.home() / ".blurt"))
     return home / "dictation" / "ontology_index.json"
+
+
+def pronouns_file() -> Path:
+    return ontology_file().parent / "pronouns.json"
+
+
+def load_custom_pronouns(path: Path | None = None) -> dict[str, str]:
+    """Read optional `~/.blurt/dictation/pronouns.json` (`{"name": "她" | "他" | "它"}`) with mtime cache."""
+    p = path or pronouns_file()
+    key = str(p)
+    try:
+        st = p.stat()
+    except OSError:
+        if _PRONOUN_CACHE["path"] == key:
+            _PRONOUN_CACHE.update(path=key, mtime_ns=None, data={})
+        return {}
+    if _PRONOUN_CACHE["path"] == key and _PRONOUN_CACHE["mtime_ns"] == st.st_mtime_ns:
+        return dict(_PRONOUN_CACHE["data"])
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    out: dict[str, str] = {}
+    if isinstance(raw, dict):
+        for name, pron in raw.items():
+            n = str(name or "").strip()
+            pr = str(pron or "").strip()
+            if n and pr in _VALID_PRONOUNS:
+                out[n] = pr
+    _PRONOUN_CACHE.update(path=key, mtime_ns=st.st_mtime_ns, data=out)
+    return dict(out)
+
+
+def pronoun_hints(
+    raw: str,
+    context: str = "",
+    index: dict[str, Any] | None = None,
+    pronouns_path: Path | None = None,
+    limit: int = 4,
+) -> list[str]:
+    """Return compact `["Entity → 它", ...]` hints ONLY when `raw` contains `他/她/它` and a known
+    entity from `pronouns.json` or `ontology_index.json` appears in `raw` or `context`."""
+    if not raw or not any(p in raw for p in _VALID_PRONOUNS):
+        return []
+    low_all = unicodedata.normalize("NFKC", f"{context or ''} {raw}").lower()
+    hints: list[str] = []
+    seen: set[str] = set()
+
+    # 1. Explicit user Person/Pet overrides first (`~/.blurt/dictation/pronouns.json`)
+    for name, pron in load_custom_pronouns(pronouns_path).items():
+        if _term_in_text(name, low_all):
+            k = name.lower()
+            if k not in seen:
+                seen.add(k)
+                hints.append(f"{name} → {pron}")
+                if len(hints) >= limit:
+                    return hints
+
+    # 2. Ontology entities (e.g. Host/Model/Tool/Project/Person with explicit pronoun)
+    idx = index if index is not None else load()
+    if idx:
+        for tkey, entry in (idx.get("terms") or {}).items():
+            if not isinstance(entry, dict):
+                continue
+            pron = str(entry.get("pronoun") or "").strip()
+            if pron not in _VALID_PRONOUNS:
+                continue
+            term = str(entry.get("term") or tkey)
+            if _term_in_text(term, low_all):
+                k = term.lower()
+                if k not in seen:
+                    seen.add(k)
+                    hints.append(f"{term} → {pron}")
+                    if len(hints) >= limit:
+                        return hints
+    return hints
 
 
 def _norm_slug(text: str) -> str:
@@ -366,6 +448,8 @@ def _load_concepts(vault: Path | None) -> dict[str, dict[str, Any]]:
         status = str(meta.get("status") or "active").strip()
         merged_into = meta.get("merged_into")
         merged_into = str(merged_into).strip() if merged_into else None
+        raw_pron = str(meta.get("pronoun") or "").strip()
+        pronoun = raw_pron if raw_pron in _VALID_PRONOUNS else ("它" if cls in _NON_HUMAN_ENTITY_TYPES else None)
 
         domains = list(_CONCEPT_CLASS_DOMAINS.get(cls, ["agent_dev"]))
         low_body = f"{pref} {' '.join(alt)} {body}".lower()
@@ -387,6 +471,7 @@ def _load_concepts(vault: Path | None) -> dict[str, dict[str, Any]]:
             "same_as": same_as,
             "status": status,
             "merged_into": merged_into,
+            "pronoun": pronoun,
             "domains": domains,
             "terms": [],
             "neighbors": [],
@@ -536,11 +621,13 @@ def compile_ontology_index(
             linked_concepts += 1
             domains = list(dict.fromkeys([*chosen["domains"], *fb_domains]))
             canonical_oid = chosen["merged_into"] or chosen["oid"]
+            pronoun = chosen.get("pronoun") or ("它" if chosen["class"] in _NON_HUMAN_ENTITY_TYPES else None)
             terms_index[low] = {
                 "term": term,
                 "oid": chosen["oid"],
                 "canonical_oid": canonical_oid,
                 "entity_type": chosen["class"],
+                "pronoun": pronoun,
                 "domains": domains,
                 "status": chosen["status"],
                 "neighbors": [],
@@ -548,11 +635,13 @@ def compile_ontology_index(
             if term not in chosen["terms"]:
                 chosen["terms"].append(term)
         else:
+            pronoun = "它" if fb_type in _NON_HUMAN_ENTITY_TYPES else None
             terms_index[low] = {
                 "term": term,
                 "oid": None,
                 "canonical_oid": None,
                 "entity_type": fb_type,
+                "pronoun": pronoun,
                 "domains": fb_domains,
                 "status": "active",
                 "neighbors": [],

@@ -154,6 +154,38 @@ class TestVocabOntology(unittest.TestCase):
         out = vocab.ranked(terms, raw="", context="", limit=1, app="Obsidian", ontology=False)
         self.assertEqual([t["term"] for t in out], ["Antigravity"])
 
+    def test_pronoun_hints_and_polish_guard_allow_ta_disambiguation(self) -> None:
+        import polish
+        import polish_cloud
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            vault = _make_sample_vault(root / "vault")
+            vpath = _make_sample_vocab(root / "dictation" / "vocabulary.json")
+            res = onto.compile_ontology_index(vault, vpath)
+            idx = onto.load(Path(res["output"]))
+            pfile = root / "dictation" / "pronouns.json"
+            pfile.write_text(json.dumps({"王姐": "她", "糯米": "它"}, ensure_ascii=False), encoding="utf-8")
+
+            # Zero overhead when utterance has no 他/她/它
+            self.assertEqual(onto.pronoun_hints("重启一下 N100", "", index=idx, pronouns_path=pfile), [])
+
+            # Entity hints fire when 他/她/它 is present
+            h1 = onto.pronoun_hints("重启一下 N100，他卡死了", "", index=idx, pronouns_path=pfile)
+            self.assertIn("N100 → 它", h1)
+            h2 = onto.pronoun_hints("王姐说他明天来，顺便带糯米，他最近长胖了", "", index=idx, pronouns_path=pfile)
+            self.assertIn("王姐 → 她", h2)
+            self.assertIn("糯米 → 它", h2)
+
+            # polish.guard() never blocks 他 -> 它/她 disambiguation even on very short sentences
+            g1 = polish.guard("把猫抱过来，他冷了", "把猫抱过来，它冷了", cloud=False)
+            self.assertTrue(g1["pass"], g1)
+            g2 = polish.guard("我妈说他晚上来", "我妈说她晚上来", cloud=False)
+            self.assertTrue(g2["pass"], g2)
+            # Cloud prompt carries explicit pronoun disambiguation rule
+            self.assertIn("他 / 她 / 它", polish_cloud.LIGHT)
+            self.assertIn("他 / 她 / 它", polish_cloud.auto_messages("测试", [], None, None)[0]["content"])
+
 
 if __name__ == "__main__":
     unittest.main()
