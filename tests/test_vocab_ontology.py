@@ -186,6 +186,46 @@ class TestVocabOntology(unittest.TestCase):
             self.assertIn("他 / 她 / 它", polish_cloud.LIGHT)
             self.assertIn("他 / 她 / 它", polish_cloud.auto_messages("测试", [], None, None)[0]["content"])
 
+    def test_local_openai_polish_never_hedges_same_gpu(self) -> None:
+        from unittest import mock
+        import polish
+
+        eng = polish.Engine()
+        local_cloud = {"provider": "custom-openai", "base_url": "http://127.0.0.1:11450/v1", "model": "Qwen4-35B", "key": "k"}
+        remote_cloud = {"provider": "deepseek", "base_url": "https://api.deepseek.com", "model": "deepseek-flash", "key": "k"}
+        self.assertTrue(polish._cloud_is_local(local_cloud))
+        self.assertFalse(polish._cloud_is_local(remote_cloud))
+
+        ok_reply = {"ok": True, "raw": "测试句子", "text": "测试句子。", "fell_back": False, "model": "custom-openai:Qwen4-35B", "ms": 1400}
+        with mock.patch.object(polish, "cloud_polish", return_value=ok_reply) as m_cp, \
+             mock.patch.object(polish, "hedged", side_effect=AssertionError("must not hedge localhost GPU")) as m_h:
+            r1 = eng.polish("测试句子", model_id="gemma4-e4b", cloud=local_cloud, local_fallback=True)
+            r2 = eng.structure("测试句子", model_id="gemma4-e4b", cloud=local_cloud, local_fallback=True, layout="auto")
+            self.assertEqual(r1["text"], "测试句子。")
+            self.assertEqual(r2["text"], "测试句子。")
+            self.assertEqual(m_cp.call_count, 2)
+            self.assertEqual(m_h.call_count, 0)
+
+        # Remote cloud still uses hedged() when local_fallback=True
+        with mock.patch.object(polish, "hedged", return_value=ok_reply) as m_h2:
+            r3 = eng.structure("测试句子", model_id="gemma4-e4b", cloud=remote_cloud, local_fallback=True, layout="auto")
+            self.assertEqual(r3["text"], "测试句子。")
+            self.assertEqual(m_h2.call_count, 1)
+
+    def test_polish_does_not_leak_unmentioned_ontology_neighbors(self) -> None:
+        import polish
+        terms = [
+            {"term": "Agent", "sounds_like": [], "hits": 75, "source": "manual"},
+            {"term": "Claude", "sounds_like": [], "hits": 25, "source": "manual"},
+            {"term": "PR", "sounds_like": ["TPR"], "hits": 50, "source": "manual"},
+        ]
+        # #1832 & #1833 regressions: PPT must not pull PR; "没有装 C 那个 agent" must not pull Claude
+        raw_1832 = "里面那个 PPT 里面那个质谱的 logo 是错的"
+        raw_1833 = "前面的没有装 C 那个 agent 里面的备注上面要去写一下"
+        self.assertEqual([t["term"] for t in vocab.relevant(terms, raw_1832, "")], [])
+        self.assertNotIn("Claude", [t["term"] for t in vocab.relevant(terms, raw_1833, "")])
+        self.assertTrue(polish._cloud_is_local({"base_url": "http://localhost:11434/v1"}))
+
 
 if __name__ == "__main__":
     unittest.main()

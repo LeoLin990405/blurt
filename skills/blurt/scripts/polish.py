@@ -1683,7 +1683,8 @@ class Engine:
 
             def local():
                 return self.polish(text, model_id, None, terms, context, variant)
-            if not local_fallback or not (model_id or selected()) or vd_skip_local:
+            cloud_is_local = _cloud_is_local(cloud)
+            if not local_fallback or not (model_id or selected()) or vd_skip_local or cloud_is_local:
                 res = ask()
                 if vd_meta and "homelab_route" not in res:
                     res = {**res, "homelab_route": vd_meta}
@@ -1726,8 +1727,7 @@ class Engine:
         vctx = context_for_vocab(context)
         vapp = str(context.get("app") or "") if isinstance(context, dict) else ""
         all_t = vocab.load() if terms is None else vocab.normalize(terms)
-        rel = vocab.expand_relevant(all_t, vocab.relevant(all_t, raw, vctx), raw, vctx, app=vapp)
-        use = vocab.ranked(rel, raw, vctx, app=vapp)
+        use = vocab.ranked(vocab.relevant(all_t, raw, vctx), raw, vctx, app=vapp)
         res = {"ok": True, "raw": raw, "text": raw, "polished": None, "fell_back": False, "reason": None, "model": None,
                "terms": [], "context": bool(context_text(context)), "terminal": True}
         try:
@@ -1770,8 +1770,7 @@ class Engine:
         # biased toward all of them
         vctx = context_for_vocab(context)
         vapp = str(context.get("app") or "") if isinstance(context, dict) else ""
-        rel = vocab.expand_relevant(all_terms, vocab.relevant(all_terms, raw, vctx), raw, vctx, app=vapp)
-        use = vocab.ranked(rel, raw, vctx, app=vapp)
+        use = vocab.ranked(vocab.relevant(all_terms, raw, vctx), raw, vctx, app=vapp)
         try:
             self._ready(res, model_id)
             # the deadline starts once the model is loaded: a load never counts against the polish timeout
@@ -1966,7 +1965,8 @@ class Engine:
             def local():
                 src = self.polish(text, model_id, None, terms, context, variant).get("text") or text if light else text
                 return self.structure(src, model_id, timeout, terms, context)
-            if not local_fallback or not (model_id or selected()) or vd_skip_local:
+            cloud_is_local = _cloud_is_local(cloud)
+            if not local_fallback or not (model_id or selected()) or vd_skip_local or cloud_is_local:
                 res = ask()
                 if vd_meta and "homelab_route" not in res:
                     res = {**res, "homelab_route": vd_meta}
@@ -2213,6 +2213,19 @@ def hedged(ask, local, alone: float, most: float) -> dict:
     return {**after_cloud(failed, mine), "hedged": True, "ms": ms()}
 
 
+def _cloud_is_local(cloud: dict | None) -> bool:
+    """True when `cloud` targets a local server on this Mac (oMLX / Ollama / LM Studio / llama.cpp).
+    Running local MLX fallback in parallel via `hedged()` against another local GPU server causes
+    Metal memory-bandwidth contention that slows both models and trips DictationHurry timeouts."""
+    if not isinstance(cloud, dict):
+        return False
+    base = str(cloud.get("base_url") or "").strip()
+    if not base:
+        return False
+    import polish_cloud
+    return polish_cloud.on_this_computer(base)
+
+
 def cloud_polish(text: str, terms: list | None, context: dict | str | None, variant: str | None, cloud: dict,
                  mode: str = "light", timeout: float | None = None) -> dict:
     """The user's cloud model (polish_cloud), checked by the guard (cloud=True) → polish's usual answer; a failure is
@@ -2234,8 +2247,7 @@ def cloud_polish(text: str, terms: list | None, context: dict | str | None, vari
     ctx = context if isinstance(context, dict) else ({"title": context} if context else None)
     vctx = context_for_vocab(ctx)
     vapp = str(ctx.get("app") or "") if isinstance(ctx, dict) else ""
-    rel = vocab.expand_relevant(all_terms, vocab.relevant(all_terms, raw, vctx), raw, vctx, app=vapp)
-    use = vocab.ranked(rel, raw, vctx, app=vapp)
+    use = vocab.ranked(vocab.relevant(all_terms, raw, vctx), raw, vctx, app=vapp)
     try:
         cfg = polish_cloud.settings(cloud)
         res["model"] = cfg["provider"] + ":" + cfg["model"]
