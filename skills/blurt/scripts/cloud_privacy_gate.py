@@ -326,7 +326,7 @@ def should_escalate_to_cloud(
     threshold = float(s.get("agree_similarity") or 0.90)
     latin_diff = _has_latin_divergence(dual)
 
-    if dual.get("second_accepted") and sim >= threshold and not latin_diff and agree in ("high", "exact"):
+    if dual.get("second_accepted") and sim >= threshold and not latin_diff and (agree in ("high", "exact") or sim >= 0.95):
         return {
             "allow": False,
             "code": "local_agreed",
