@@ -288,6 +288,28 @@ def detect_active_domains(
     return active_domains, anchor_keys, is_casual
 
 
+def context_brief(
+    raw: str = "",
+    context: str = "",
+    app: str = "",
+    index: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Summarize Stage-1 ASR transcript into clean semantic domain labels (NO raw typo text)
+    for Stage-2 context-conditioned re-listening without confirmation-bias anchoring."""
+    idx = index if index is not None else load()
+    if not idx:
+        return {"domains": [], "domain_labels": [], "anchors": []}
+    domains, anchors, _ = detect_active_domains(idx, raw=raw, context=context, app=app)
+    domains_cfg = idx.get("domains") or DEFAULT_DOMAINS
+    labels = [
+        str((domains_cfg.get(d) or {}).get("label") or d)
+        for d in sorted(domains)
+    ]
+    terms_map = idx.get("terms") or {}
+    anchor_names = sorted({str((terms_map.get(k) or {}).get("term") or k) for k in anchors})
+    return {"domains": sorted(domains), "domain_labels": labels, "anchors": anchor_names}
+
+
 def neighbor_boosts(index: dict[str, Any] | None, anchor_keys: set[str]) -> dict[str, int]:
     """Return `{neighbor_lower: boost}` for 1-hop ontology neighbors of detected anchor terms."""
     if not index or not anchor_keys:

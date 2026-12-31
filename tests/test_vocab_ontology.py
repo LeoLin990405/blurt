@@ -240,6 +240,25 @@ class TestVocabOntology(unittest.TestCase):
         self.assertIn("stronger primary recognizer", polish_cloud.SECOND_NOTE)
         self.assertIn("NEVER copy, borrow, or invent", polish_cloud.LIGHT)
 
+    def test_stage1_to_stage2_context_brief_hands_off_domains_without_typos(self) -> None:
+        import omni_asr
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            vault = _make_sample_vault(root / "vault")
+            vpath = _make_sample_vocab(root / "dictation" / "vocabulary.json")
+            res = onto.compile_ontology_index(vault, vpath)
+            idx = onto.load(Path(res["output"]))
+
+            brief = onto.context_brief(raw="看一下 N100 上面安布图的状态", context="", app="Terminal", index=idx)
+            self.assertIn("homelab", brief["domains"])
+            self.assertIn("Homelab & Infrastructure", brief["domain_labels"])
+            prompt = omni_asr._build_user_prompt(["Ubuntu", "N100"], app="Terminal", topic_domains=brief["domain_labels"])
+            self.assertIn("当前语境领域：", prompt)
+            self.assertIn("Homelab & Infrastructure", prompt)
+            self.assertIn("常用词汇提示：Ubuntu, N100", prompt)
+            self.assertNotIn("安布图", prompt)
+
 
 if __name__ == "__main__":
     unittest.main()

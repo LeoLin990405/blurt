@@ -2851,12 +2851,16 @@ class MiniCpmOmni:
         self.args = args
         self.terms: list[str] = []
         self.field = ""
+        self.topic_domains: list[str] = []
         self.utterances = False
         self.last_route: dict | None = None
 
     def set_vocab(self, terms: list[dict]) -> bool:
         self.terms = [t["term"] for t in terms if t.get("term")]
         return bool(self.terms)
+
+    def set_topic_domains(self, domains: list[str]) -> None:
+        self.topic_domains = [d for d in (domains or []) if isinstance(d, str) and d.strip()][:4]
 
     def set_field(self, text: str) -> None:
         self.field = (text or "").strip()
@@ -2892,7 +2896,8 @@ class MiniCpmOmni:
         url = self._resolve_url()
         try:
             r = self._omni.transcribe_turn(x, vocab_terms=self.terms, field=self.field,
-                                           base_url=url, timeout=30.0)
+                                           topic_domains=self.topic_domains,
+                                           base_url=url, timeout=30.0, max_new_tokens=768)
         except self._omni.OmniError as e:
             raise Fail(str(e), e.code) from None
         text = (r.get("text") or "").strip()
@@ -4016,6 +4021,13 @@ class NoteEngine:
             stop = None     # one short pass: nothing to look at halfway
 
         biased = bias(self.backend, vocab, prior, hint, app)
+        if hasattr(self.backend, "set_topic_domains"):
+            try:
+                import vocab_ontology
+                brief = vocab_ontology.context_brief(raw=prior or "", context=hint or "", app=app or "")
+                self.backend.set_topic_domains(brief.get("domain_labels") or [])
+            except Exception:
+                self.backend.set_topic_domains([])
         if prior and hasattr(self.backend, "set_prior"):
             self.backend.set_prior(prior_tail(prior))
         field = ""
@@ -4061,6 +4073,8 @@ class NoteEngine:
                 self.backend.stop_check = None
             if biased and not getattr(self.backend, "sticky_vocab", False):
                 self.backend.set_vocab([])  # a voice note after this gets no dictation words
+            if hasattr(self.backend, "set_topic_domains"):
+                self.backend.set_topic_domains([])
             if prior and hasattr(self.backend, "set_prior"):
                 self.backend.set_prior("")
             if field:
@@ -4647,8 +4661,8 @@ def cmd_serve(a):
                             sec_lang = normalize_second_language(req.get("language"))
                             with no_download(True):
                                 resp = second_eng.note(Path(req["wav"]), sec_lang, sec_mid, req.get("vocab"),
-                                                       purpose="dictation_second", hint=req.get("hint"),
-                                                       app=req.get("app"), voiceprint=False)
+                                                       purpose="dictation_second", prior=req.get("primary"),
+                                                       hint=req.get("hint"), app=req.get("app"), voiceprint=False)
                             if resp.get("ok") and (pri := req.get("primary")):
                                 import dual_asr
                                 resp["dual"] = dual_asr.compare(pri, resp.get("text") or "",

@@ -238,8 +238,12 @@ def _build_user_prompt(
     vocab_terms: Iterable[str] | None = None,
     app: str | None = None,
     field: str | None = None,
+    topic_domains: Iterable[str] | None = None,
 ) -> str:
     parts = []
+    domains = [d.strip() for d in (topic_domains or []) if isinstance(d, str) and d.strip()][:4]
+    if domains:
+        parts.append("当前语境领域：" + "、".join(domains))
     terms = [t.strip() for t in (vocab_terms or []) if isinstance(t, str) and t.strip()][:40]
     if terms:
         parts.append("常用词汇提示：" + ", ".join(terms))
@@ -282,9 +286,10 @@ def transcribe_turn(
     vocab_terms: Iterable[str] | None = None,
     app: str | None = None,
     field: str | None = None,
+    topic_domains: Iterable[str] | None = None,
     base_url: str | None = None,
     timeout: float = 30.0,
-    max_new_tokens: int = 384,
+    max_new_tokens: int = 768,
 ) -> dict:
     """Single-turn end-to-end audio transcription via llama-omni-server /backend (use_tts=False)."""
     url = base_url or default_url()
@@ -309,7 +314,7 @@ def transcribe_turn(
                             "role": "user",
                             "content": [
                                 {"type": "audio", "data": audio_b64},
-                                {"type": "text", "text": _build_user_prompt(vocab_terms, app, field)},
+                                {"type": "text", "text": _build_user_prompt(vocab_terms, app, field, topic_domains=topic_domains)},
                             ],
                         },
                     ],
