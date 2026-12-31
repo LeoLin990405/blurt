@@ -4459,24 +4459,37 @@ def _is_cloud_model(model_id: str | None) -> bool:
 
 
 def serve_cloud_second(conn: socket.socket, req: dict, model_id: str) -> None:
-    """Run a cloud secondary/tertiary ASR request on its own thread without blocking MLX GPU or mutating server state."""
+    """Run an external/cloud secondary or tertiary ASR request on its own thread without blocking MLX GPU.
+
+    - Local `minicpm-omni` (`:19095`): receives Stage-1 ontology domains + hotwords (never literal typos),
+      publishes its dual-ASR comparison to `cloud_privacy_gate` so Stage-3 cloud escalation can early-exit
+      when local models already agree, and NEVER silently falls back to cloud if privacy-blocked.
+    - True cloud APIs (`backend in API_KEYS`, e.g. `qwen3-asr-flash`): gated by `cloud_privacy_gate`
+      (hard privacy app/secret redline + local-first divergence escalation + stripped cursor/title/app).
+    """
+    import cloud_privacy_gate
     t0 = time.perf_counter()
     route_meta: dict | None = None
     downgraded_from: str | None = None
+    wav_path = req.get("wav")
+    m_info = entry(model_id) if model_id else None
+    is_local_omni = bool(m_info and m_info.get("backend") == "minicpm-omni")
     try:
         with conn:
             conn.settimeout(30)
             eff_model_id = model_id
-            m_info = entry(model_id) if model_id else None
-            if m_info and m_info.get("backend") == "minicpm-omni":
+            if is_local_omni:
                 import homelab_route
                 dec = homelab_route.route("omni_realtime", caller="blurt", allow_cloud=True)
                 if dec.get("source") != "disabled":
                     route_meta = homelab_route.compact_meta(dec)
                 decision = dec.get("decision") or "local_direct"
-                if decision == "cloud_fallback" and os.environ.get("DASHSCOPE_API_KEY"):
+                if decision == "cloud_fallback" and os.environ.get("DASHSCOPE_API_KEY") \
+                        and not cloud_privacy_gate.is_blocked_app(req.get("app")) \
+                        and not cloud_privacy_gate.contains_sensitive_text(req.get("primary"), req.get("hint"), req.get("before")):
                     eff_model_id = "qwen3-asr-flash"
                     downgraded_from = model_id
+                    is_local_omni = False
                     homelab_route.audit_event({
                         "lane": "omni_realtime", "action": "downgrade_third_asr_to_cloud",
                         "from": model_id, "to": eff_model_id, "reason": dec.get("reason"),
@@ -4486,44 +4499,101 @@ def serve_cloud_second(conn: socket.socket, req: dict, model_id: str) -> None:
                         "lane": "omni_realtime", "action": "skip_third_asr_local_omni",
                         "decision": decision, "reason": dec.get("reason"),
                     })
+                    cloud_privacy_gate.record_local_second_result(wav_path, ok=False, primary=req.get("primary") or "", model=model_id)
                     resp = {"ok": False, "error": f"homelab route {decision}: {dec.get('reason') or 'm5 busy'}",
                             "code": "homelab_" + decision}
                     if route_meta:
                         resp["homelab_route"] = route_meta
                     conn.sendall((json.dumps(resp, ensure_ascii=False) + "\n").encode())
                     return
-            wav = Path(req["wav"])
+
+            # True cloud ASR request: enforce minimal-exposure privacy gate & local-first divergence escalation
+            eff_info = entry(eff_model_id) if eff_model_id else None
+            is_true_cloud = bool(eff_info and eff_info.get("backend") in API_KEYS)
+            req_vocab = req.get("vocab")
+            req_hint = req.get("hint")
+            req_app = req.get("app")
+            req_before = req.get("before")
+            gate_meta: dict | None = None
+            if is_true_cloud:
+                gate = cloud_privacy_gate.should_escalate_to_cloud(
+                    wav_path=wav_path,
+                    app=req_app,
+                    hint=req_hint,
+                    before=req_before,
+                    primary=req.get("primary"),
+                    has_local_second=bool(second_asr_model()),
+                )
+                gate_meta = gate
+                cloud_privacy_gate.audit_decision({**gate, "model": eff_model_id})
+                if not gate.get("allow"):
+                    resp = {
+                        "ok": False,
+                        "code": gate.get("code") or "privacy_blocked",
+                        "error": gate.get("reason") or "skipped by cloud privacy gate",
+                        "ms": int((time.perf_counter() - t0) * 1000),
+                        "cloud_skipped": True,
+                        "privacy_gate": gate,
+                    }
+                    conn.sendall((json.dumps(resp, ensure_ascii=False) + "\n").encode())
+                    return
+                req_vocab, req_hint, req_app, req_before = cloud_privacy_gate.sanitize_cloud_inputs(
+                    vocab=req_vocab, hint=req_hint, app=req_app, before=req_before
+                )
+
+            wav = Path(wav_path)
             x = read_wav(wav)
             sec_lang = normalize_second_language(req.get("language"))
             a = argparse.Namespace(backend=None, model=None, model_id=eff_model_id, language=sec_lang, prompt=None)
             name = resolve_backend(a, "note")
             backend = make_backend(name, a, "note")
-            biased = bias(backend, req.get("vocab"), None, req.get("hint"), req.get("app"))
-            if (before := req.get("before")) and hasattr(backend, "set_field") and (n := field_context_chars(a.model_id)):
-                backend.set_field(prior_tail(before, n))
+            # Local Stage-2 (e.g. MiniCPM-o 5.5) receives Stage-1 ontology domain & hotword handoff without typos
+            pri_text = req.get("primary") or ""
+            biased = bias(backend, req_vocab, pri_text if is_local_omni else None, req_hint, req_app)
+            if is_local_omni and hasattr(backend, "set_topic_domains"):
+                try:
+                    import vocab_ontology
+                    brief = vocab_ontology.context_brief(raw=pri_text, context=req_hint or "", app=req_app or "")
+                    backend.set_topic_domains(brief.get("domain_labels") or [])
+                except Exception:
+                    backend.set_topic_domains([])
+            if req_before and hasattr(backend, "set_field") and (n := field_context_chars(a.model_id)):
+                backend.set_field(prior_tail(req_before, n))
             results, _speech, _blank = transcribe_track(x, backend, name, CLOUD_WORKERS, quiet=True)
             text, lang = note_text(results)
             resp: dict = {
                 "ok": True, "text": text, "language": lang or sec_lang,
                 "ms": int((time.perf_counter() - t0) * 1000),
                 "model": a.model_id, "audio_seconds": round(len(x) / SR, 2),
-                "load_ms": 0, "cloud": True, "biased": biased,
+                "load_ms": 0, "cloud": is_true_cloud, "biased": biased,
             }
             if route_meta or getattr(backend, "last_route", None):
                 resp["homelab_route"] = route_meta or getattr(backend, "last_route", None)
             if downgraded_from:
                 resp["homelab_downgraded_from"] = downgraded_from
-            if pri := req.get("primary"):
+            if gate_meta:
+                resp["privacy_gate"] = gate_meta
+            dual_res = None
+            if pri_text:
                 import dual_asr
-                resp["dual"] = dual_asr.compare(pri, text, vocab=req.get("vocab"), model=a.model_id)
+                dual_res = dual_asr.compare(pri_text, text, vocab=req.get("vocab"), model=a.model_id)
+                resp["dual"] = dual_res
+            if is_local_omni:
+                cloud_privacy_gate.record_local_second_result(
+                    wav_path, ok=bool(text), primary=pri_text, second=text, dual=dual_res, model=a.model_id
+                )
             conn.sendall((json.dumps(resp, ensure_ascii=False) + "\n").encode())
     except Fail as e:
+        if is_local_omni:
+            cloud_privacy_gate.record_local_second_result(wav_path, ok=False, primary=req.get("primary") or "", model=model_id)
         with contextlib.suppress(OSError):
             err_resp: dict = {"ok": False, "error": str(e), "code": e.code}
             if route_meta:
                 err_resp["homelab_route"] = route_meta
             conn.sendall((json.dumps(err_resp, ensure_ascii=False) + "\n").encode())
     except Exception as e:  # noqa: BLE001
+        if is_local_omni:
+            cloud_privacy_gate.record_local_second_result(wav_path, ok=False, primary=req.get("primary") or "", model=model_id)
         with contextlib.suppress(OSError):
             conn.sendall((json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"[:300], "code": "error"},
                                      ensure_ascii=False) + "\n").encode())
@@ -4667,6 +4737,18 @@ def cmd_serve(a):
                                 import dual_asr
                                 resp["dual"] = dual_asr.compare(pri, resp.get("text") or "",
                                                                 vocab=req.get("vocab"), model=resp.get("model"))
+                            try:
+                                import cloud_privacy_gate
+                                cloud_privacy_gate.record_local_second_result(
+                                    req.get("wav"),
+                                    ok=bool(resp.get("ok")),
+                                    primary=req.get("primary") or "",
+                                    second=resp.get("text") or "",
+                                    dual=resp.get("dual"),
+                                    model=resp.get("model") or sec_mid,
+                                )
+                            except Exception:
+                                pass
                     elif req.get("cmd") == "note":
                         last = time.time()
                         interim = bool(req.get("interim"))
