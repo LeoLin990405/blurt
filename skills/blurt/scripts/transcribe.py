@@ -4479,6 +4479,28 @@ def serve_cloud_second(conn: socket.socket, req: dict, model_id: str) -> None:
             conn.settimeout(30)
             eff_model_id = model_id
             if is_local_omni:
+                # Stage-1 M4a Early-Exit: if M4a dual-Chinese ASR already reached clean consensus,
+                # skip Stage-2 MiniCPM-o 5.5 completely (0 ms, 0% M5 GPU) and return M4a Track B!
+                s1 = cloud_privacy_gate.get_stage1_dual(wav_path)
+                if s1 and s1.get("consensus") and s1.get("track_b"):
+                    cloud_privacy_gate.audit_decision({
+                        "allow": False, "code": "stage1_m4a_consensus_skip_stage2",
+                        "model": model_id, "waited_ms": 0, "local_similarity": s1.get("similarity"),
+                    })
+                    resp = {
+                        "ok": True,
+                        "text": s1["track_b"],
+                        "language": normalize_second_language(req.get("language")) or "zh",
+                        "ms": int((time.perf_counter() - t0) * 1000),
+                        "model": "m4a-fun-asr-nano",
+                        "load_ms": 0,
+                        "cloud": False,
+                        "early_exit": "stage1_m4a_consensus",
+                        "dual": s1.get("dual"),
+                    }
+                    conn.sendall((json.dumps(resp, ensure_ascii=False) + "\n").encode())
+                    return
+
                 import homelab_route
                 dec = homelab_route.route("omni_realtime", caller="blurt", allow_cloud=True)
                 if dec.get("source") != "disabled":
@@ -4579,8 +4601,11 @@ def serve_cloud_second(conn: socket.socket, req: dict, model_id: str) -> None:
                 dual_res = dual_asr.compare(pri_text, text, vocab=req.get("vocab"), model=a.model_id)
                 resp["dual"] = dual_res
             if is_local_omni:
+                s1 = cloud_privacy_gate.get_stage1_dual(wav_path)
+                three_way_dual = cloud_privacy_gate.evaluate_local_three_way(s1, text, vocab=req.get("vocab")) if s1 else None
+                publish_dual = three_way_dual if (three_way_dual and three_way_dual.get("local_three_way_converged")) else dual_res
                 cloud_privacy_gate.record_local_second_result(
-                    wav_path, ok=bool(text), primary=pri_text, second=text, dual=dual_res, model=a.model_id
+                    wav_path, ok=bool(text), primary=pri_text, second=text, dual=publish_dual, model=a.model_id
                 )
             conn.sendall((json.dumps(resp, ensure_ascii=False) + "\n").encode())
     except Fail as e:
@@ -4758,11 +4783,28 @@ def cmd_serve(a):
                         # an interim decode looks for a waiting connection (a final piece, anything) between steps
                         stop = (lambda: bool(_select.select([srv], [], [], 0)[0])) if interim else None
                         # a dictation (final or interim) never waits for a download, whatever the client sent
-                        with no_download(bool(req.get("no_download")) or req.get("purpose") == "dictation"):
-                            resp = eng.note(Path(req["wav"]), req.get("language"), req.get("model_id"), req.get("vocab"),
-                                            req.get("purpose"), req.get("prior"), req.get("hint"), stop=stop,
-                                            app=req.get("app"), before=req.get("before"),
-                                            voiceprint=req.get("voiceprint"), draft=req.get("draft"))
+                        m4a_resp = None
+                        if req.get("purpose") == "dictation" and not interim and not req.get("voiceprint"):
+                            try:
+                                import m4a_dual_asr
+                                m4a_resp = m4a_dual_asr.try_stage1(
+                                    Path(req["wav"]),
+                                    language=req.get("language"),
+                                    vocab=req.get("vocab"),
+                                    prior=req.get("prior"),
+                                    hint=req.get("hint"),
+                                    app=req.get("app"),
+                                )
+                            except Exception:
+                                m4a_resp = None
+                        if m4a_resp is not None:
+                            resp = m4a_resp
+                        else:
+                            with no_download(bool(req.get("no_download")) or req.get("purpose") == "dictation"):
+                                resp = eng.note(Path(req["wav"]), req.get("language"), req.get("model_id"), req.get("vocab"),
+                                                req.get("purpose"), req.get("prior"), req.get("hint"), stop=stop,
+                                                app=req.get("app"), before=req.get("before"),
+                                                voiceprint=req.get("voiceprint"), draft=req.get("draft"))
                         if interim:
                             resp["interim"] = True
                     elif req.get("cmd") == "vp_gate":

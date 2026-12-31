@@ -45,7 +45,7 @@ _SECRET_RE = re.compile(
     r"\b\d{6}\b|\b\d{16,19}\b)"
 )
 
-_UNIT_KEY_RE = re.compile(r"^(?P<key>.+?)-(?:second|third)\.wav$", re.IGNORECASE)
+_UNIT_KEY_RE = re.compile(r"^(?P<key>.+?)(?:-(?:second|third))?\.wav$", re.IGNORECASE)
 _LATIN_TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9._-]*")
 
 DEFAULT_SETTINGS: dict[str, Any] = {
@@ -134,9 +134,95 @@ def _get_or_create_unit(unit_key: str) -> dict[str, Any]:
         _prune_units_locked(now)
         rec = _UNITS.get(unit_key)
         if rec is None:
-            rec = {"ts": now, "done": threading.Event(), "result": None}
+            rec = {"ts": now, "done": threading.Event(), "result": None, "stage1": None}
             _UNITS[unit_key] = rec
         return rec
+
+
+def record_stage1_dual(
+    wav_path: str | Path | None,
+    *,
+    track_a: str,
+    track_b: str,
+    best_text: str,
+    similarity: float,
+    consensus: bool,
+    dual: dict[str, Any] | None = None,
+    node: str = "m4a",
+    total_ms: int = 0,
+) -> None:
+    """Publish Stage-1 M4a dual-Chinese ASR result so Stage-2 MiniCPM-o & Stage-3 Cloud can early-exit."""
+    uk = unit_key_from_wav(wav_path)
+    if not uk:
+        return
+    rec = _get_or_create_unit(uk)
+    with _LOCK:
+        rec["ts"] = time.time()
+        rec["stage1"] = {
+            "node": node,
+            "track_a": track_a or "",
+            "track_b": track_b or "",
+            "best_text": best_text or track_a or "",
+            "similarity": round(float(similarity or 0.0), 4),
+            "consensus": bool(consensus),
+            "dual": dual if isinstance(dual, dict) else None,
+            "total_ms": int(total_ms or 0),
+        }
+        # If Stage-1 M4a already reached clean consensus, Stage-3 cloud can also early-exit immediately
+        if consensus:
+            rec["result"] = {
+                "ok": True,
+                "primary": track_a or best_text or "",
+                "second": track_b or "",
+                "dual": dual if isinstance(dual, dict) else None,
+                "model": f"{node}-dual-consensus",
+            }
+            rec["done"].set()
+
+
+def get_stage1_dual(wav_path: str | Path | None) -> dict[str, Any] | None:
+    uk = unit_key_from_wav(wav_path)
+    if not uk:
+        return None
+    with _LOCK:
+        rec = _UNITS.get(uk)
+        if not rec or not isinstance(rec.get("stage1"), dict):
+            return None
+        return dict(rec["stage1"])
+
+
+def has_latin_divergence(dual: dict[str, Any] | None) -> bool:
+    """Public helper: True if any divergent span involves a Latin/acronym token."""
+    return _has_latin_divergence(dual)
+
+
+def evaluate_local_three_way(
+    stage1: dict[str, Any] | None,
+    stage2_text: str,
+    vocab: Any = None,
+    agree_threshold: float = 0.90,
+) -> dict[str, Any] | None:
+    """When Stage-1 M4a diverged and Stage-2 MiniCPM-o re-listened, check if Stage-2 now converges
+    with EITHER M4a Track A or M4a Track B (local 2/3 majority -> Stage-3 cloud can still early-exit!)."""
+    if not stage1 or not (stage2_text or "").strip():
+        return None
+    import dual_asr
+    ta = str(stage1.get("track_a") or "").strip()
+    tb = str(stage1.get("track_b") or "").strip()
+    vlist = vocab if isinstance(vocab, list) else None
+    best_dual: dict[str, Any] | None = None
+    best_sim = -1.0
+    for cand in (ta, tb):
+        if not cand:
+            continue
+        d = dual_asr.compare(cand, stage2_text, vocab=vlist, model="minicpm-o-omni")
+        sim = float(d.get("similarity") or 0.0)
+        if d.get("second_accepted") and sim >= agree_threshold and not _has_latin_divergence(d):
+            return {**d, "agreement": "high", "local_three_way_converged": True}
+        if sim > best_sim:
+            best_sim = sim
+            best_dual = d
+    return best_dual
 
 
 def record_local_second_result(
