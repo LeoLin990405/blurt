@@ -159,9 +159,21 @@ def _has_zh_digit(text: str) -> bool:
     return any(c in _ZH_DIGIT or c in _ZH_UNIT for c in text)
 
 
+_STUTTER_EXEMPT_CJK = frozenset("哈嘿呵嗯啊哦哎唉额呃唔呜嘿嘿")
+
+
 def _has_repetition_loop(tokens: list[str], baseline: list[str]) -> bool:
-    """Detect Whisper decode loops (an n-gram repeated >= 4x consecutively, or collapsed diversity)."""
+    """Detect Whisper decode loops (an n-gram repeated >= 4x consecutively, 3x single-CJK stutter, or collapsed diversity)."""
     n = len(tokens)
+    if n < 6:
+        return False
+    # Single-CJK-character 3+ stutter (e.g. Whisper "经常常常常") that wasn't spoken in primary
+    for i in range(0, n - 2):
+        tok = tokens[i]
+        if len(tok) == 1 and CJK_RE.match(tok) and tok not in _STUTTER_EXEMPT_CJK:
+            if tokens[i + 1] == tok and tokens[i + 2] == tok:
+                if _max_consecutive_repeats(baseline, [tok]) < 3:
+                    return True
     if n < 8:
         return False
     for size in range(2, min(9, n // 4 + 1)):

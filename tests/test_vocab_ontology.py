@@ -226,6 +226,20 @@ class TestVocabOntology(unittest.TestCase):
         self.assertNotIn("Claude", [t["term"] for t in vocab.relevant(terms, raw_1833, "")])
         self.assertTrue(polish._cloud_is_local({"base_url": "http://localhost:11434/v1"}))
 
+    def test_dual_asr_rejects_whisper_cjk_stutter_and_prompt_anchors_primary(self) -> None:
+        import dual_asr
+        import polish_cloud
+
+        # #1877 real Whisper stutter: "经常常常常往线的..." must be rejected at health gate
+        res = dual_asr.compare(
+            "您插上电源，插上网线了，你看一下吧。现在按照你那个说法去，去那个装的那个排线还是不亮灯。",
+            "经常常常常往线的你看一下吧现在按照你那个说法去去那个装到那个排线还是不量等",
+        )
+        self.assertFalse(res["second_accepted"])
+        self.assertEqual(res["reject_reason"], "repetition_loop")
+        self.assertIn("stronger primary recognizer", polish_cloud.SECOND_NOTE)
+        self.assertIn("NEVER copy, borrow, or invent", polish_cloud.LIGHT)
+
 
 if __name__ == "__main__":
     unittest.main()
