@@ -266,3 +266,36 @@ def test_prop_sttr_is_length_invariant_vs_stuck_loop(repeats: int) -> None:
     assert dual_asr._sttr(long_diverse, 24) == 1.0
     stuck_loop = ["这个", "那个"] * (12 * repeats)
     assert dual_asr._sttr(stuck_loop, 24) < 0.25
+
+
+@settings(max_examples=80, deadline=None)
+@given(
+    pair=st.sampled_from([
+        ("需求", "issue", "提个", ""),
+        ("内存", "NAS", "全闪", ""),
+        ("表格", "UI", "", "设计"),
+        ("价格", "ARM", "", "架构"),
+    ]),
+    dp_val=st.floats(min_value=0.3, max_value=1.0, allow_nan=False, allow_infinity=False),
+)
+def test_prop_phonetic_coupling_blocks_unrelated_high_delta_p(pair: tuple[str, str, str, str], dp_val: float) -> None:
+    """H12 live-code: Even with Delta P = 1.0 in the profile, a phonetically incompatible non-primary candidate
+    receives strictly 0.0 bonus across Gries DP, Directional Delta P, and Log-Dice."""
+    pri, cand, lc, rc = pair
+    fake_prof = {
+        "terms": {
+            cand.lower(): {
+                "canonical": cand, "freq": 50, "range_days": 15, "dp": 0.2,
+                "registers": {"dev": 50}, "keyness_pct_diff": {"dev": 200.0},
+            }
+        },
+        "cjk_lexicon": [lc, rc] if (lc and rc) else ([lc] if lc else [rc]),
+        "cjk_bigrams": {},
+        "collocations": {},
+        "delta_p_fwd": {f"{lc}>{cand.lower()}": dp_val} if lc else {},
+        "delta_p_bwd": {f"{cand.lower()}<{rc}": dp_val} if rc else {},
+        "ref_delta_p_fwd": {},
+        "ref_delta_p_bwd": {},
+    }
+    res = cp.score_candidate(cand, left_context=lc, right_context=rc, primary_text=pri, app="Antigravity", profile=fake_prof)
+    assert res["bonus"] == 0.0, f"Phonetically unrelated candidate {cand!r} hijacked {pri!r}: {res}"

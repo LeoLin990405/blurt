@@ -867,7 +867,7 @@ def _extract_tri_diffs(
                     vocab_hit_roles[role] = info[0]
         unique_vocab_terms = {h[2].lower() for h in vocab_hits}
 
-        # 2. Query Corpus Linguistics prior (Gries DP + Register Keyness + KWIC Log-Dice), bounded to [0, 0.35]
+        # 2. Query Corpus Linguistics prior (Gries DP + Register Keyness + Directional Delta P + KWIC Log-Dice)
         # KWIC left/right context strictly excludes the divergent node span [ea:eb] itself!
         corpus_bonuses: dict[str, tuple[float, str]] = {}
         corpus_notes: list[str] = []
@@ -879,7 +879,15 @@ def _extract_tri_diffs(
                 if not span:
                     continue
                 try:
-                    cs = _corpus_prior.score_candidate(span, ctx_win, app=app, profile=corpus_profile)
+                    cs = _corpus_prior.score_candidate(
+                        span,
+                        ctx_win,
+                        left_context=left_ctx,
+                        right_context=right_ctx,
+                        primary_text="" if role == "primary" else p_str,
+                        app=app,
+                        profile=corpus_profile,
+                    )
                     if cs["bonus"] > 0.0:
                         corpus_bonuses[role] = (cs["bonus"], cs["reason"])
                         if cs["reason"]:

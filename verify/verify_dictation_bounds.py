@@ -258,6 +258,31 @@ def verify_anti_self_pollution(mode: str) -> dict:
     return _check_unsat(f"H11_anti_self_pollution_{mode}", s)
 
 
+def verify_phonetic_collocational_coupling(mode: str) -> dict:
+    """H12: Unrelated candidates (phonetically_compatible == False, e.g. '需求' vs 'issue', '内存' vs 'NAS')
+    must receive strictly 0.0 bonus even under maximal directional Delta P = 1.0 and REF_WEIGHT_MULT."""
+    s = Solver()
+    from z3 import Bool
+    phonetic_ok = Bool("phonetic_ok")
+    delta_p = Real("delta_p")
+    is_ref = Bool("is_ref")
+    s.add(delta_p >= RealVal(str(_cp.DELTA_P_THRESHOLD)), delta_p <= RealVal("1.0"))
+
+    max_b = RealVal(str(_cp.MAX_CORPUS_BONUS))
+    ref_m = RealVal(str(_cp.REF_WEIGHT_MULT))
+    raw_b = max_b * If(is_ref, ref_m, RealVal("1.0"))
+
+    if mode == "v1":
+        # Unguarded directional Delta P awards bonus even when phonetic_ok == False (hijacks 提个需求 -> 提个issue!)
+        bonus = raw_b
+    else:
+        bonus = If(phonetic_ok, raw_b, RealVal("0.0"))
+
+    # Negation: either an unrelated candidate gets bonus > 0, OR any bonus exceeds MAX_CORPUS_BONUS
+    s.add(Or(And(Not(phonetic_ok), bonus > RealVal("0.0")), bonus > max_b, bonus < RealVal("0.0")))
+    return _check_unsat(f"H12_phonetic_collocational_coupling_{mode}", s)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["v1", "v2"], default="v2")
@@ -270,6 +295,7 @@ def main() -> int:
         verify_m4a_timeout_bound(args.mode),
         verify_static_weighted_voting(args.mode),
         verify_anti_self_pollution(args.mode),
+        verify_phonetic_collocational_coupling(args.mode),
     ]
     all_ok = all(r["ok"] for r in results)
     print(json.dumps({"mode": args.mode, "ok": all_ok, "results": results}, ensure_ascii=False, indent=2))

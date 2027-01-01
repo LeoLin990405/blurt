@@ -96,11 +96,49 @@ class CorpusPriorAndStaticVoteTests(unittest.TestCase):
             dst = Path(td) / "corpus_profile.json"
             import json
             src.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in self._sample_records()), encoding="utf-8")
-            prof = cp.build_and_save(src=src, dst=dst)
+            prof = cp.build_and_save(src=src, dst=dst, include_ref=False)
             self.assertTrue(dst.is_file())
             loaded = cp.load_profile(dst, auto_build=False)
             assert loaded is not None
             self.assertEqual(loaded["records"], prof["records"])
+
+    def test_code_switching_directional_delta_p_and_phonetic_coupling(self) -> None:
+        rows = []
+        left_variants = ["我把", "用台", "跑在", "部署"]
+        for idx, day in enumerate(range(1, 5)):
+            lv = left_variants[idx]
+            rows.append({"text": f"{lv}全闪 NAS 挂载到上面跑测试", "t": f"2027-01-0{day}T10:00:00", "app": "Antigravity"})
+            rows.append({"text": "这个给上游提个 issue 过去吧", "t": f"2027-01-0{day}T11:00:00", "app": "Antigravity"})
+            rows.append({"text": "整体 UI 设计要再优化一下", "t": f"2027-01-0{day}T12:00:00", "app": "Antigravity"})
+        ref_docs = [
+            {"text": "开源项目需要做验证工具和数学证明，用来校验不变量。", "doc_id": "ref:concepts/vf1.md"},
+            {"text": "我们用形式验证来检验静态权重，并通过测试验证边界条件。", "doc_id": "ref:concepts/vf2.md"},
+            {"text": "自动验证能直接产出反例，手工验证很难覆盖。", "doc_id": "ref:concepts/vf3.md"},
+        ]
+        prof = cp.build_profile_from_records(rows, reference_docs=ref_docs)
+        self.assertEqual(prof["schema"], 2)
+        self.assertGreater(len(prof["cjk_lexicon"]), 0)
+        # Forward MLF cue: [全闪] -> NAS matches phonetically similar "纳斯", blocks unrelated "内存"
+        r_nas_ok = cp.score_candidate("NAS", left_context="全闪", right_context="挂载", primary_text="纳斯", app="Antigravity", profile=prof)
+        r_nas_blk = cp.score_candidate("NAS", left_context="全闪", right_context="挂载", primary_text="内存", app="Antigravity", profile=prof)
+        self.assertGreater(r_nas_ok["bonus"], 0.20)
+        self.assertIsNotNone(r_nas_ok["delta_p"])
+        self.assertEqual(r_nas_blk["bonus"], 0.0)
+        # Forward MLF cue: [提个] -> issue matches "Es", blocks unrelated "需求"
+        r_iss_ok = cp.score_candidate("issue", left_context="提个", primary_text="Es", app="Antigravity", profile=prof)
+        r_iss_blk = cp.score_candidate("issue", left_context="提个", primary_text="需求", app="Antigravity", profile=prof)
+        self.assertGreater(r_iss_ok["bonus"], 0.20)
+        self.assertEqual(r_iss_blk["bonus"], 0.0)
+        # Backward MLF cue: UI <- [设计]
+        r_ui = cp.score_candidate("UI", right_context="设计", primary_text="有爱", app="Antigravity", profile=prof)
+        self.assertGreater(r_ui["bonus"], 0.15)
+        self.assertIsNotNone(r_ui["delta_p"])
+        # Scopus <-> SKILL and 不乐 <-> blurt pass phonetic compatibility
+        self.assertTrue(cp.phonetically_compatible("Scopus", "SKILL"))
+        self.assertTrue(cp.phonetically_compatible("不乐", "blurt"))
+        # Log-Likelihood G^2 keyness is finite & signed
+        self.assertGreater(cp.compute_log_likelihood_g2(50, 1000, 1, 1000), 10.0)
+        self.assertLess(cp.compute_log_likelihood_g2(1, 1000, 50, 1000), -10.0)
 
 
 if __name__ == "__main__":

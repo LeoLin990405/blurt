@@ -105,7 +105,7 @@ SECOND_NOTE = ("\n\nThe message may also have \"Also heard:\" / \"Also heard (lo
                "choice between two misheard ASR spans: if BOTH recognizers misheard a proper noun or idiom that phonetically "
                "matches an entry in \"Words:\" or \"Entity hints:\" (e.g. \"节约新城\" / \"接入形成\" → 阶跃星辰, \"AI位\" / \"AIO位\" → AI 味), replace the "
                "garbled span with the canonical form from \"Words:\" / \"Entity hints:\". When a candidate in Tri-ASR "
-               "differences carries corpus evidence like `[...: corpus <term>(DP=...,d=...)]` or `[...: Log-Dice(...)]`, "
+               "differences carries corpus evidence like `[...: corpus <term>(DP=...,d=...)]`, `[...: dP(...)]`, or `[...: Log-Dice(...)]`, "
                "that reading is backed by the speaker's multi-day personal corpus in this app — adopt that corpus-backed "
                "form when it fits the sentence meaning better than a rare out-of-context homophone (e.g. Scopus → skills "
                "in a dev app). Also fix a word even if "
