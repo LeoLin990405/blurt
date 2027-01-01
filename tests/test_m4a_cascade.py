@@ -161,8 +161,8 @@ class TestM4aFourStageCascade(unittest.TestCase):
             long_wav = Path(td) / "long.wav"
             long_wav.write_bytes(b"\x00" * (44 + 32000 * 35))    # 35 s
             self.assertEqual(m4a._hotword_limit_for_wav(short_wav), 12)
-            self.assertEqual(m4a._hotword_limit_for_wav(mid_wav), 6)
-            self.assertEqual(m4a._hotword_limit_for_wav(long_wav), 0)
+            self.assertEqual(m4a._hotword_limit_for_wav(mid_wav), 12)
+            self.assertEqual(m4a._hotword_limit_for_wav(long_wav), 8)
 
         def handler(_path, _data):
             return {
@@ -181,7 +181,7 @@ class TestM4aFourStageCascade(unittest.TestCase):
             assert r is not None
             self.assertEqual(len(srv.calls), 1)
             self.assertIn("language=Chinese", srv.calls[0]["path"])
-            self.assertNotIn("hotwords=", srv.calls[0]["path"])
+            self.assertIn("hotwords=", srv.calls[0]["path"])
 
     def test_spoken_ip_and_long_numbers_pass_guard_and_repair(self) -> None:
         import polish

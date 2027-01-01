@@ -125,18 +125,20 @@ def _mark_unhealthy() -> None:
         _HEALTH_CACHE.update(base=None, ok=False, ts=time.monotonic())
 
 
-def _hotword_limit_for_wav(wav_path: str | Path, default_limit: int = 12) -> int:
-    """Adapt Fun-ASR-Nano hotword count to audio length so prompt+audio stays within its 512-token KV cap."""
+def _estimated_audio_sec(wav_path: str | Path) -> float:
     try:
         nbytes = Path(wav_path).stat().st_size
     except OSError:
-        return default_limit
+        return 0.0
     # 16 kHz 16-bit mono PCM ≈ 32,000 bytes/s (plus 44-byte WAV header)
-    est_sec = max(0.0, (nbytes - 44) / 32000.0)
+    return max(0.0, (nbytes - 44) / 32000.0)
+
+
+def _hotword_limit_for_wav(wav_path: str | Path, default_limit: int = 12) -> int:
+    """Keep compact ontology-ranked hotwords for M4a Track A (Track B uses silence-valley chunking on M4a)."""
+    est_sec = _estimated_audio_sec(wav_path)
     if est_sec > 25.0:
-        return 0
-    if est_sec > 15.0:
-        return min(6, default_limit)
+        return min(8, default_limit)
     return default_limit
 
 
@@ -243,10 +245,12 @@ def try_stage1(
     if not base:
         return None
 
+    est_sec = _estimated_audio_sec(wav_path)
+    eff_timeout = max(timeout, min(30.0, est_sec * 0.45 + 6.0))
     hw_limit = _hotword_limit_for_wav(wav_path)
     hw = _format_hotwords(vocab, prior=prior or "", hint=hint or "", app=app or "", limit=hw_limit)
     try:
-        res = transcribe_dual(wav_path, base_url=base, language=language, hotwords=hw, timeout=timeout)
+        res = transcribe_dual(wav_path, base_url=base, language=language, hotwords=hw, timeout=eff_timeout)
     except Exception:
         _mark_unhealthy()
         return None
