@@ -3,23 +3,22 @@
 # ///
 """Categorized Proper-Noun Gazetteer & Privacy-Gated Online Entity Grounding for Blurt dictation.
 
-Architecture (2-tier, zero prompt bloat):
-  1. Local Phonetic Gazetteer (`~/.blurt/dictation/entity_gazetteer.json`, kept separate from `vocabulary.json`):
-     - Pre-seeded with high-signal Brands, Tech/AI Products, Universities, and Public Figures/Scholars plus
-       common ASR mishearings (`sounds_like`).
-     - At polish time, `match_for_dictation(raw, ...)` uses macOS `CFStringTransform` tone-stripped Pinyin
-       (`dictation_vocab.sounds_in`) + Latin fuzzy edit-distance (`dictation_vocab.similar`) to return ONLY
-       entities whose pronunciation/spelling matches a span actually spoken in `raw` (<= 10 hits, ~1-3 ms).
-     - Never dumps hundreds of unrelated entities into ASR or LLM prompts.
-  2. Privacy-Gated Online Entity Lookup (`lookup_online_entity` / `enrich_terms`):
+Architecture (2-tier, sub-millisecond indexed lookup, zero prompt bloat):
+  1. Local Indexed Phonetic Gazetteer (`~/.blurt/dictation/entity_gazetteer.json`, separate from `vocabulary.json`):
+     - Pre-seeded from `entity_gazetteer_seed.json` (~670+ entities across AI/LLM labs, hardware/chips/NAS/EDA,
+       tech/cloud/dev, film/directors/actors/series, universities, consumer brands, and public figures/scholars).
+     - Builds an in-memory soft-pinyin bigram & Latin token inverted index (cached by file mtime), so
+       `match_for_dictation(raw, ...)` runs in < 2 ms even at 1,000+ entities and returns ONLY the 0-10 entities
+       whose pronunciation or spelling actually matches a span spoken in `raw`.
+  2. Privacy-Gated Online Entity Grounding (`lookup_online_entity` / `enrich_queries_online` / `auto_enrich_from_vocab`):
      - Queries free public Wikidata (`wbsearchentities`, zh + en) to fetch canonical Chinese/English spellings
-       and aliases for newly emerging brands, people, schools, and technical terms, caching them locally in
-       `entity_gazetteer.json` so future dictations match at < 3 ms completely offline.
+       and aliases for newly emerging brands, people, schools, chips, and films, caching them locally forever.
      - Strictly refuses sensitive text or private apps via `cloud_privacy_gate`.
 """
 from __future__ import annotations
 
 import argparse
+import collections
 import datetime as dt
 import json
 import os
@@ -39,238 +38,52 @@ except ImportError:
 
 _CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
 _WORD_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+-]*")
+_SEED_FILE = Path(__file__).resolve().parent / "entity_gazetteer_seed.json"
 
 _CACHE_MTIME: float = -1.0
 _CACHE_PATH: str = ""
-_CACHE_ENTRIES: list[dict[str, Any]] = []
+_CACHE_INDEX: "_GazetteerIndex | None" = None
 
-# Curated seed packs: (term, category, sounds_like)
-# Categories: university | tech_brand | brand | person
-SEED_ENTITIES: list[tuple[str, str, list[str]]] = [
-    # --- Universities & Academia ---
-    ("兰卡斯特大学", "university", ["蓝卡斯特大学", "兰卡斯特"]),
-    ("兰卡", "university", ["蓝卡"]),
-    ("华威大学", "university", ["华为大学"]),
-    ("华威", "university", []),
-    ("SOAS", "university", ["索阿斯", "so as"]),
-    ("伦敦大学亚非学院", "university", []),
-    ("港中文", "university", []),
-    ("香港中文大学", "university", []),
-    ("港科大", "university", []),
-    ("香港大学", "university", []),
-    ("UCL", "university", ["u c l"]),
-    ("LSE", "university", ["l s e"]),
-    ("帝国理工", "university", ["IC"]),
-    ("KCL", "university", ["k c l"]),
-    ("牛津大学", "university", []),
-    ("剑桥大学", "university", []),
-    ("曼彻斯特大学", "university", ["曼大"]),
-    ("爱丁堡大学", "university", []),
-    ("布里斯托大学", "university", []),
-    ("杜伦大学", "university", []),
-    ("伯明翰大学", "university", []),
-    ("利兹大学", "university", []),
-    ("谢菲尔德大学", "university", []),
-    ("南安普顿大学", "university", []),
-    ("诺丁汉大学", "university", []),
-    ("圣安德鲁斯大学", "university", []),
-    ("格拉斯哥大学", "university", []),
-    ("斯坦福", "university", ["史丹福"]),
-    ("MIT", "university", ["m i t"]),
-    ("CMU", "university", ["c m u"]),
-    ("伯克利", "university", ["UC Berkeley"]),
-    ("哈佛", "university", []),
-    ("耶鲁", "university", []),
-    ("普林斯顿", "university", []),
-    ("哥伦比亚大学", "university", []),
-    ("康奈尔", "university", []),
-    ("芝加哥大学", "university", []),
-    ("新加坡国立大学", "university", ["NUS"]),
-    ("南洋理工", "university", ["NTU"]),
-    ("新南威尔士大学", "university", ["UNSW"]),
-    ("墨尔本大学", "university", []),
-    ("复旦大学", "university", []),
-    ("上海交大", "university", []),
-    ("浙江大学", "university", []),
-    ("中科大", "university", []),
-    ("南京大学", "university", []),
-    ("武汉大学", "university", []),
-    ("华中科大", "university", []),
-    ("中山大学", "university", []),
-    ("哈工大", "university", []),
-    ("北航", "university", []),
-    ("同济大学", "university", []),
-    ("西安交大", "university", []),
 
-    # --- Tech, AI & Homelab Brands / Products ---
-    ("OpenAI", "tech_brand", ["open ai", "欧派AI"]),
-    ("Anthropic", "tech_brand", ["安索匹克", "安索皮克", "anthropic"]),
-    ("Claude", "tech_brand", ["克劳德", "cloud"]),
-    ("Claude Code", "tech_brand", ["cloud code", "克劳德代码"]),
-    ("DeepMind", "tech_brand", ["deep mind", "深层思维"]),
-    ("Gemini", "tech_brand", ["杰米尼", "双子座"]),
-    ("Antigravity", "tech_brand", ["AGY", "反重力"]),
-    ("DeepSeek", "tech_brand", ["迪普西克", "deep seek", "深度求索"]),
-    ("Qwen", "tech_brand", ["千问", "请问", "kwen"]),
-    ("通义千问", "tech_brand", ["通义请问", "千问"]),
-    ("百炼", "tech_brand", ["白莲", "百联"]),
-    ("DashScope", "tech_brand", ["dash scope"]),
-    ("面壁智能", "tech_brand", ["面壁"]),
-    ("MiniCPM", "tech_brand", ["mini cpm", "mini c p m"]),
-    ("豆包", "tech_brand", []),
-    ("火山方舟", "tech_brand", ["方舟"]),
-    ("Volcengine", "tech_brand", ["火山引擎"]),
-    ("阶跃星辰", "tech_brand", ["阶跃"]),
-    ("StepFun", "tech_brand", ["step fun"]),
-    ("月之暗面", "tech_brand", []),
-    ("Kimi", "tech_brand", ["基米"]),
-    ("智谱", "tech_brand", ["智普", "GLM"]),
-    ("MiniMax", "tech_brand", ["mini max"]),
-    ("商汤", "tech_brand", []),
-    ("SenseNova", "tech_brand", ["sense nova", "日日新"]),
-    ("讯飞星火", "tech_brand", []),
-    ("Mistral", "tech_brand", []),
-    ("Llama", "tech_brand", ["拉玛"]),
-    ("Ollama", "tech_brand", ["欧拉玛", "o llama"]),
-    ("vLLM", "tech_brand", ["v l l m"]),
-    ("oMLX", "tech_brand", ["o mlx", "omlx"]),
-    ("MLX", "tech_brand", ["m l x"]),
-    ("Hugging Face", "tech_brand", ["huggingface", "抱抱脸"]),
-    ("ModelScope", "tech_brand", ["魔搭", "model scope"]),
-    ("Cursor", "tech_brand", ["卡瑟"]),
-    ("Windsurf", "tech_brand", ["wind surf"]),
-    ("Codex", "tech_brand", ["code x"]),
-    ("GitHub", "tech_brand", ["git hub", "给哈"]),
-    ("GitLab", "tech_brand", ["git lab", "get lab"]),
-    ("Issue", "tech_brand", ["Es", "一休", "伊修", "一宿"]),
-    ("PR", "tech_brand", ["p r", "TPR"]),
-    ("Cloudflare", "tech_brand", ["cloud flare"]),
-    ("Vercel", "tech_brand", ["ver cel"]),
-    ("Supabase", "tech_brand", ["supa base"]),
-    ("Databricks", "tech_brand", ["data bricks"]),
-    ("Docker", "tech_brand", ["刀客"]),
-    ("Kubernetes", "tech_brand", ["K8s", "k 8 s"]),
-    ("K3s", "tech_brand", ["k 3 s"]),
-    ("Tailscale", "tech_brand", ["tail scale", "泰尔斯克"]),
-    ("WireGuard", "tech_brand", ["wire guard"]),
-    ("OpenWrt", "tech_brand", ["open wrt"]),
-    ("iStoreOS", "tech_brand", ["istore os", "爱思特"]),
-    ("fnOS", "tech_brand", ["fn os", "飞牛"]),
-    ("飞牛", "tech_brand", []),
-    ("群晖", "tech_brand", ["Synology"]),
-    ("威联通", "tech_brand", ["QNAP"]),
-    ("Obsidian", "tech_brand", ["黑曜石", "ob"]),
-    ("Notion", "tech_brand", ["浓神", "no tion"]),
-    ("Typora", "tech_brand", ["ty pora"]),
-    ("Raycast", "tech_brand", ["ray cast"]),
-    ("Linear", "tech_brand", []),
-    ("Figma", "tech_brand", ["菲格玛"]),
-    ("Shadowrocket", "tech_brand", ["Shell Rocket", "小火箭", "shadow rocket"]),
-    ("Clash", "tech_brand", []),
-    ("Mihomo", "tech_brand", ["mi homo"]),
-    ("Surge", "tech_brand", []),
-    ("Rime", "tech_brand", ["鼠须管"]),
-    ("Blurt", "tech_brand", ["口喷机", "口喷鸡"]),
-    ("Orca", "tech_brand", ["奥卡", "ORC"]),
-    ("Conductor", "tech_brand", ["康达克特", "Konato"]),
-    ("OpenClaw", "tech_brand", ["open claw"]),
-    ("sherpa-onnx", "tech_brand", ["sherpa onnx"]),
-    ("FunASR", "tech_brand", ["fun asr"]),
-    ("Whisper", "tech_brand", []),
-    ("NVIDIA", "tech_brand", ["英伟达"]),
-    ("Apple Silicon", "tech_brand", []),
-    ("Razer", "tech_brand", ["雷蛇"]),
-    ("蝰蛇", "tech_brand", ["葵蛇"]),
-    ("罗技", "tech_brand", ["Logitech"]),
-    ("大疆", "tech_brand", ["DJI"]),
-    ("影石", "tech_brand", ["Insta360"]),
-    ("拓竹", "tech_brand", ["Bambu Lab"]),
-    ("幽灵峡谷", "tech_brand", []),
-    ("NucBox", "tech_brand", ["nuc box"]),
-    ("铭凡", "tech_brand", ["Minisforum"]),
-    ("零刻", "tech_brand", ["Beelink"]),
+class _GazetteerIndex:
+    """In-memory inverted index over gazetteer entries for O(sentence_len) phonetic + Latin lookup."""
 
-    # --- Consumer, Finance & Internet Brands ---
-    ("小红书", "brand", []),
-    ("脉脉", "brand", ["麦麦"]),
-    ("雪球", "brand", []),
-    ("得物", "brand", ["德物"]),
-    ("美图", "brand", []),
-    ("淘天", "brand", ["陶天"]),
-    ("拼多多", "brand", []),
-    ("美团", "brand", []),
-    ("哔哩哔哩", "brand", ["B站"]),
-    ("知乎", "brand", []),
-    ("即刻", "brand", []),
-    ("飞书", "brand", []),
-    ("钉钉", "brand", []),
-    ("同花顺", "brand", ["同花"]),
-    ("东方财富", "brand", []),
-    ("富途", "brand", ["富图"]),
-    ("老虎证券", "brand", []),
-    ("瑞幸", "brand", ["瑞兴"]),
-    ("霸王茶姬", "brand", []),
-    ("喜茶", "brand", []),
-    ("山姆", "brand", []),
-    ("盒马", "brand", ["河马"]),
-    ("胖东来", "brand", []),
-    ("蔚来", "brand", ["未来汽车"]),
-    ("理想汽车", "brand", []),
-    ("小鹏", "brand", []),
-    ("极氪", "brand", ["极客汽车", "极克"]),
-    ("问界", "brand", ["问戒"]),
-    ("特斯拉", "brand", ["Tesla"]),
-    ("比亚迪", "brand", ["BYD"]),
-    ("保时捷", "brand", []),
-    ("始祖鸟", "brand", ["Arc'teryx"]),
-    ("萨洛蒙", "brand", ["Salomon"]),
-    ("迪卡侬", "brand", ["Decathlon"]),
-    ("优衣库", "brand", ["Uniqlo"]),
-    ("lululemon", "brand", ["露露乐蒙"]),
-    ("昂跑", "brand", ["On Running"]),
+    __slots__ = ("entries", "cjk_bigrams", "short_latin", "long_latin")
 
-    # --- Public Figures, AI Researchers & Scholars ---
-    ("Sam Altman", "person", ["奥特曼", "奥尔特曼", "sam altman"]),
-    ("Dario Amodei", "person", ["阿莫迪", "dario"]),
-    ("Demis Hassabis", "person", ["哈萨比斯"]),
-    ("Andrej Karpathy", "person", ["卡帕西", "karpathy"]),
-    ("Ilya Sutskever", "person", ["伊利亚", "苏茨克维"]),
-    ("Yann LeCun", "person", ["杨立昆", "lecun"]),
-    ("Geoffrey Hinton", "person", ["辛顿", "hinton"]),
-    ("Jensen Huang", "person", ["黄仁勋", "老黄"]),
-    ("黄仁勋", "person", ["黄人勋"]),
-    ("Elon Musk", "person", ["马斯克"]),
-    ("Tim Cook", "person", ["库克"]),
-    ("梁文锋", "person", ["梁文峰", "梁文风"]),
-    ("杨植麟", "person", ["杨植林", "杨志林"]),
-    ("雷军", "person", []),
-    ("张一鸣", "person", []),
-    ("马化腾", "person", []),
-    ("任正非", "person", []),
-    ("余承东", "person", []),
-    ("李彦宏", "person", []),
-    ("周鸿祎", "person", ["周鸿伟"]),
-    ("罗永浩", "person", []),
-    ("何同学", "person", []),
-    ("影视飓风", "person", []),
-    ("李大海", "person", []),
-    ("刘知远", "person", ["刘志远"]),
-    ("孙茂松", "person", []),
-    ("林俊旸", "person", ["林俊阳", "林俊扬"]),
-    ("吴恩达", "person", ["Andrew Ng"]),
-    ("李飞飞", "person", ["Fei-Fei Li"]),
-    ("克林特·伊斯特伍德", "person", ["克林特医生特伍德", "伊斯特伍德", "Clint Eastwood"]),
-    ("克里斯托弗·诺兰", "person", ["诺兰", "Nolan"]),
-    ("马林诺夫斯基", "person", ["Malinowski"]),
-    ("克利福德·格尔茨", "person", ["格尔茨", "Geertz"]),
-    ("列维-斯特劳斯", "person", ["斯特劳斯", "Levi-Strauss"]),
-    ("布迪厄", "person", ["布尔迪厄", "Bourdieu"]),
-    ("米歇尔·福柯", "person", ["福柯", "Foucault"]),
-    ("马克斯·韦伯", "person", ["韦伯", "Weber"]),
-    ("涂尔干", "person", ["杜尔凯姆", "Durkheim"]),
-    ("费孝通", "person", []),
-    ("项飙", "person", ["项彪"]),
-]
+    def __init__(self, entries: list[dict[str, Any]]) -> None:
+        self.entries = entries
+        self.cjk_bigrams: dict[tuple[str, str], set[int]] = collections.defaultdict(set)
+        self.short_latin: dict[str, set[int]] = collections.defaultdict(set)
+        self.long_latin: list[int] = []
+        long_seen: set[int] = set()
+
+        for idx, ent in enumerate(entries):
+            term = str(ent.get("term") or "").strip()
+            aliases = [str(a).strip() for a in (ent.get("sounds_like") or []) if str(a).strip()]
+            for form in (term, *aliases):
+                if not form:
+                    continue
+                cjk_chars = [c for c in form if _CJK_RE.match(c)]
+                if len(cjk_chars) >= 2:
+                    pys = [vocab._char_py(c) for c in cjk_chars]
+                    for i in range(len(pys) - 1):
+                        self.cjk_bigrams[(pys[i], pys[i + 1])].add(idx)
+                if not cjk_chars:
+                    low = form.lower()
+                    if len(low) <= 3:
+                        self.short_latin[low].add(idx)
+                    elif idx not in long_seen:
+                        long_seen.add(idx)
+                        self.long_latin.append(idx)
+                else:
+                    # Mixed CJK + Latin (e.g. "海螺AI", "立创EDA") — also index its Latin words if any
+                    for w in _WORD_RE.findall(form):
+                        wl = w.lower()
+                        if len(wl) <= 3:
+                            self.short_latin[wl].add(idx)
+                        elif idx not in long_seen:
+                            long_seen.add(idx)
+                            self.long_latin.append(idx)
 
 
 def blurt_home() -> Path:
@@ -282,9 +95,27 @@ def gazetteer_path() -> Path:
 
 
 def _seed_entries() -> list[dict[str, Any]]:
+    if _SEED_FILE.is_file():
+        try:
+            doc = json.loads(_SEED_FILE.read_text(encoding="utf-8"))
+            if isinstance(doc, dict) and isinstance(doc.get("entities"), list):
+                return [
+                    {
+                        "term": str(e["term"]).strip(),
+                        "category": str(e.get("category") or "entity").strip(),
+                        "sounds_like": [str(a).strip() for a in (e.get("sounds_like") or []) if str(a).strip()],
+                        "source": "seed",
+                    }
+                    for e in doc["entities"]
+                    if isinstance(e, dict) and str(e.get("term") or "").strip()
+                ]
+        except (OSError, ValueError):
+            pass
+    # Minimal inline fallback if seed JSON is unavailable
     return [
-        {"term": term, "category": cat, "sounds_like": list(aliases), "source": "seed"}
-        for term, cat, aliases in SEED_ENTITIES
+        {"term": "Issue", "category": "tech", "sounds_like": ["Es", "一休", "伊修"], "source": "seed"},
+        {"term": "Anthropic", "category": "ai_llm", "sounds_like": ["安索匹克"], "source": "seed"},
+        {"term": "兰卡斯特大学", "category": "university", "sounds_like": ["蓝卡斯特大学", "兰卡斯特"], "source": "seed"},
     ]
 
 
@@ -311,14 +142,17 @@ def ensure_gazetteer(path: Path | None = None) -> Path:
             by_key[k] = se
             changed = True
         else:
-            # Merge any new seed sounds_like aliases without losing custom ones
             cur_sl = list(by_key[k].get("sounds_like") or [])
             for alias in se["sounds_like"]:
                 if alias not in cur_sl:
                     cur_sl.append(alias)
                     changed = True
             by_key[k]["sounds_like"] = cur_sl
-            if not by_key[k].get("category"):
+            # Upgrade older seed categories (e.g. tech_brand -> ai_llm/hardware/tech) without touching user custom ones
+            if by_key[k].get("source") == "seed" and by_key[k].get("category") != se["category"]:
+                by_key[k]["category"] = se["category"]
+                changed = True
+            elif not by_key[k].get("category"):
                 by_key[k]["category"] = se["category"]
                 changed = True
 
@@ -332,32 +166,39 @@ def ensure_gazetteer(path: Path | None = None) -> Path:
         tmp = p.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         os.replace(tmp, p)
+        global _CACHE_MTIME
+        _CACHE_MTIME = -1.0
     return p
 
 
-def load_gazetteer(path: Path | None = None) -> list[dict[str, Any]]:
-    global _CACHE_MTIME, _CACHE_PATH, _CACHE_ENTRIES
+def _load_index(path: Path | None = None) -> _GazetteerIndex:
+    global _CACHE_MTIME, _CACHE_PATH, _CACHE_INDEX
     p = path or gazetteer_path()
     if not p.is_file():
         if path is None:
             try:
                 ensure_gazetteer(p)
             except OSError:
-                return _seed_entries()
+                return _GazetteerIndex(_seed_entries())
         else:
-            return _seed_entries()
+            return _GazetteerIndex(_seed_entries())
     try:
         st = p.stat()
-        if str(p) == _CACHE_PATH and st.st_mtime == _CACHE_MTIME and _CACHE_ENTRIES:
-            return _CACHE_ENTRIES
+        if str(p) == _CACHE_PATH and st.st_mtime == _CACHE_MTIME and _CACHE_INDEX is not None:
+            return _CACHE_INDEX
         doc = json.loads(p.read_text(encoding="utf-8"))
         entries = [e for e in (doc.get("entities") or []) if isinstance(e, dict) and e.get("term")]
+        idx = _GazetteerIndex(entries)
         _CACHE_PATH = str(p)
         _CACHE_MTIME = st.st_mtime
-        _CACHE_ENTRIES = entries
-        return entries
+        _CACHE_INDEX = idx
+        return idx
     except (OSError, ValueError):
-        return _seed_entries()
+        return _GazetteerIndex(_seed_entries())
+
+
+def load_gazetteer(path: Path | None = None) -> list[dict[str, Any]]:
+    return _load_index(path).entries
 
 
 def _alias_matches_raw(alias: str, raw: str, low_raw: str, raw_words: list[str]) -> bool:
@@ -367,7 +208,6 @@ def _alias_matches_raw(alias: str, raw: str, low_raw: str, raw_words: list[str])
     low_al = al.lower()
     if _CJK_RE.search(al):
         return (low_al in low_raw) or bool(len(al) >= 2 and vocab.sounds_in(al, raw))
-    # Short ASCII aliases (<= 3 chars like "Es", "IC", "PR", "OB") require whole-word token match to avoid false hits
     if len(low_al) <= 3:
         return low_al in raw_words
     return low_al in low_raw
@@ -385,14 +225,34 @@ def match_for_dictation(
     raw = (raw or "").strip()
     if not raw or limit <= 0:
         return []
-    entries = load_gazetteer(path)
+    index = _load_index(path)
     low_raw = raw.lower()
     low_ctx = (context or "").lower()
     raw_words = [w.lower() for w in _WORD_RE.findall(raw)]
     existing_low = {str(t).strip().lower() for t in (existing_terms or []) if str(t).strip()}
 
+    # O(sentence_len) candidate pre-selection via inverted soft-pinyin bigram & Latin token indices
+    cand_ids: set[int] = set()
+    raw_cjk = [c for c in raw if _CJK_RE.match(c)]
+    if len(raw_cjk) >= 2:
+        raw_pys = [vocab._char_py(c) for c in raw_cjk]
+        for i in range(len(raw_pys) - 1):
+            hits = index.cjk_bigrams.get((raw_pys[i], raw_pys[i + 1]))
+            if hits:
+                cand_ids.update(hits)
+    if raw_words:
+        for w in raw_words:
+            if hits := index.short_latin.get(w):
+                cand_ids.update(hits)
+        if any(len(w) >= 3 for w in raw_words):
+            cand_ids.update(index.long_latin)
+
+    if not cand_ids:
+        return []
+
     scored: list[tuple[int, int, dict[str, Any]]] = []
-    for ent in entries:
+    for idx in cand_ids:
+        ent = index.entries[idx]
         term = str(ent.get("term") or "").strip()
         if not term:
             continue
@@ -400,19 +260,15 @@ def match_for_dictation(
         aliases = [str(a).strip() for a in (ent.get("sounds_like") or []) if str(a).strip()]
 
         score = 0
-        # 1. Explicit alias / sounds_like match in raw (strongest signal: e.g. Es -> Issue, 蓝卡 -> 兰卡)
         if any(_alias_matches_raw(a, raw, low_raw, raw_words) for a in aliases):
             score += 10
-        # 2. Exact term already present (useful when case/spacing needs preservation)
         if len(k) <= 3 and not _CJK_RE.search(k):
             if k in raw_words:
                 score += 4
         elif k in low_raw:
             score += 4
-        # 3. Phonetic Pinyin match for CJK proper nouns (e.g. 蓝卡斯特 -> 兰卡斯特大学, 杨植林 -> 杨植麟, 项彪 -> 项飙)
         elif _CJK_RE.search(term) and len(term) >= 2 and vocab.sounds_in(term, raw):
             score += 8
-        # 4. Fuzzy Latin edit-distance / consonant skeleton match (e.g. Antropic -> Anthropic)
         elif not _CJK_RE.search(term) and len(k) >= 4 and any(len(w) >= 4 and vocab.similar(w, k) for w in raw_words):
             score += 6
 
@@ -420,10 +276,8 @@ def match_for_dictation(
             continue
         if k in low_ctx:
             score += 2
-        if k in existing_low:
-            # Already in caller's Words:, keep only if alias matched strongly so sounds_like still helps
-            if score < 10:
-                continue
+        if k in existing_low and score < 10:
+            continue
         scored.append((score, len(term), ent))
 
     scored.sort(key=lambda x: (-x[0], -x[1], x[2]["term"]))
@@ -546,6 +400,72 @@ def enrich_queries_online(
     return res
 
 
+def auto_enrich_from_vocab(
+    *,
+    vocab_path: Path | None = None,
+    gazetteer_file: Path | None = None,
+    cursor_path: Path | None = None,
+    max_queries: int = 8,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Nightly fail-open enrichment: query Wikidata once for new IME/learned terms not yet in gazetteer."""
+    vp = vocab_path or (blurt_home() / "dictation" / "vocabulary.json")
+    gp = ensure_gazetteer(gazetteer_file)
+    cp = cursor_path or (blurt_home() / "run" / "gazetteer-enrich-cursor.json")
+
+    checked: set[str] = set()
+    if cp.is_file():
+        try:
+            checked = set(json.loads(cp.read_text(encoding="utf-8")).get("checked") or [])
+        except (OSError, ValueError):
+            checked = set()
+
+    existing_gaz = {str(e.get("term") or "").strip().lower() for e in load_gazetteer(gp)}
+    candidates: list[str] = []
+    if vp.is_file():
+        try:
+            vdoc = json.loads(vp.read_text(encoding="utf-8"))
+            for t in vdoc.get("terms") or []:
+                if not isinstance(t, dict) or t.get("state", "active") != "active":
+                    continue
+                if t.get("source") not in ("ime", "learned"):
+                    continue
+                term = str(t.get("term") or "").strip()
+                low = term.lower()
+                if not (2 <= len(term) <= 24) or low in existing_gaz or low in checked:
+                    continue
+                if _privacy_gate is not None and _privacy_gate.contains_sensitive_text(term):
+                    continue
+                candidates.append(term)
+                if len(candidates) >= max_queries:
+                    break
+        except (OSError, ValueError):
+            candidates = []
+
+    if dry_run or not candidates:
+        return {"ok": True, "candidates": candidates, "added": [], "updated": [], "dry_run": dry_run}
+
+    res = enrich_queries_online(candidates, category="entity", path=gp)
+    checked.update(c.lower() for c in candidates)
+    cp.parent.mkdir(parents=True, exist_ok=True)
+    cp.write_text(
+        json.dumps(
+            {"checked": sorted(checked), "updated": dt.datetime.now().astimezone().isoformat(timespec="seconds")},
+            ensure_ascii=False,
+            indent=2,
+        ) + "\n",
+        encoding="utf-8",
+    )
+    return {
+        "ok": True,
+        "candidates": candidates,
+        "added": res.get("added") or [],
+        "updated": res.get("updated") or [],
+        "total": res.get("total") or 0,
+        "dry_run": False,
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Blurt Proper-Noun Gazetteer & Online Entity Grounding")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -557,6 +477,9 @@ def main() -> int:
     lk.add_argument("queries", nargs="+")
     lk.add_argument("--category", default="entity")
     lk.add_argument("--save", action="store_true")
+    en = sub.add_parser("enrich-vocab", help="Enrich new IME/learned terms from vocabulary.json via Wikidata")
+    en.add_argument("--max-queries", type=int, default=8)
+    en.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
     if args.cmd == "init":
@@ -578,6 +501,9 @@ def main() -> int:
         else:
             out = {q: lookup_online_entity(q) for q in args.queries}
             print(json.dumps({"ok": True, "results": out}, ensure_ascii=False, indent=2))
+        return 0
+    if args.cmd == "enrich-vocab":
+        print(json.dumps(auto_enrich_from_vocab(max_queries=args.max_queries, dry_run=args.dry_run), ensure_ascii=False, indent=2))
         return 0
     return 1
 

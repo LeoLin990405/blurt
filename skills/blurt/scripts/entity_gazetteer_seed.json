@@ -1,0 +1,5340 @@
+{
+  "schema": 1,
+  "entities": [
+    {
+      "term": "OpenAI",
+      "category": "ai_llm",
+      "sounds_like": [
+        "open ai",
+        "欧派AI"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "ChatGPT",
+      "category": "ai_llm",
+      "sounds_like": [
+        "chat gpt",
+        "恰特"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "GPT-4o",
+      "category": "ai_llm",
+      "sounds_like": [
+        "gpt 4 o",
+        "4o"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "GPT-5",
+      "category": "ai_llm",
+      "sounds_like": [
+        "gpt 5"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Sora",
+      "category": "ai_llm",
+      "sounds_like": [
+        "索拉"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Anthropic",
+      "category": "ai_llm",
+      "sounds_like": [
+        "安索匹克",
+        "安索皮克"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Claude",
+      "category": "ai_llm",
+      "sounds_like": [
+        "克劳德",
+        "cloud"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Claude Code",
+      "category": "ai_llm",
+      "sounds_like": [
+        "cloud code",
+        "克劳德代码"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Claude Opus",
+      "category": "ai_llm",
+      "sounds_like": [
+        "opus"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Claude Sonnet",
+      "category": "ai_llm",
+      "sounds_like": [
+        "sonnet"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Claude Haiku",
+      "category": "ai_llm",
+      "sounds_like": [
+        "haiku"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "DeepMind",
+      "category": "ai_llm",
+      "sounds_like": [
+        "deep mind",
+        "深层思维"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Gemini",
+      "category": "ai_llm",
+      "sounds_like": [
+        "杰米尼",
+        "双子座"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Gemma",
+      "category": "ai_llm",
+      "sounds_like": [
+        "jemma",
+        "杰玛"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Antigravity",
+      "category": "ai_llm",
+      "sounds_like": [
+        "AGY",
+        "反重力"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "NotebookLM",
+      "category": "ai_llm",
+      "sounds_like": [
+        "notebook lm",
+        "notebook l m"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Meta AI",
+      "category": "ai_llm",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Llama",
+      "category": "ai_llm",
+      "sounds_like": [
+        "拉玛"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "xAI",
+      "category": "ai_llm",
+      "sounds_like": [
+        "x ai"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Grok",
+      "category": "ai_llm",
+      "sounds_like": [
+        "格罗克"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Mistral",
+      "category": "ai_llm",
+      "sounds_like": [
+        "米斯特拉尔"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Cohere",
+      "category": "ai_llm",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Perplexity",
+      "category": "ai_llm",
+      "sounds_like": [
+        "帕普莱克西蒂"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Midjourney",
+      "category": "ai_llm",
+      "sounds_like": [
+        "mid journey",
+        "MJ"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Runway",
+      "category": "ai_llm",
+      "sounds_like": [
+        "run way"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Pika",
+      "category": "ai_llm",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Suno",
+      "category": "ai_llm",
+      "sounds_like": [
+        "苏诺"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Udio",
+      "category": "ai_llm",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "ElevenLabs",
+      "category": "ai_llm",
+      "sounds_like": [
+        "eleven labs",
+        "11labs"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Stability AI",
+      "category": "ai_llm",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Black Forest Labs",
+      "category": "ai_llm",
+      "sounds_like": [
+        "黑森林实验室"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Flux",
+      "category": "ai_llm",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "DeepSeek",
+      "category": "ai_llm",
+      "sounds_like": [
+        "迪普西克",
+        "deep seek",
+        "深度求索"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "深度求索",
+      "category": "ai_llm",
+      "sounds_like": [
+        "DeepSeek"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Qwen",
+      "category": "ai_llm",
+      "sounds_like": [
+        "千问",
+        "请问",
+        "kwen"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "通义千问",
+      "category": "ai_llm",
+      "sounds_like": [
+        "通义请问",
+        "千问"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "通义万相",
+      "category": "ai_llm",
+      "sounds_like": [
+        "万相"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "百炼",
+      "category": "ai_llm",
+      "sounds_like": [
+        "白莲",
+        "百联"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "DashScope",
+      "category": "ai_llm",
+      "sounds_like": [
+        "dash scope"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "面壁智能",
+      "category": "ai_llm",
+      "sounds_like": [
+        "面壁"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "MiniCPM",
+      "category": "ai_llm",
+      "sounds_like": [
+        "mini cpm",
+        "mini c p m"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "豆包",
+      "category": "ai_llm",
+      "sounds_like": [
+        "Doubao"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "即梦",
+      "category": "ai_llm",
+      "sounds_like": [
+        "Jimeng"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Seedance",
+      "category": "ai_llm",
+      "sounds_like": [
+        "seed dance"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "火山方舟",
+      "category": "ai_llm",
+      "sounds_like": [
+        "方舟"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Volcengine",
+      "category": "ai_llm",
+      "sounds_like": [
+        "火山引擎"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "扣子",
+      "category": "ai_llm",
+      "sounds_like": [
+        "Coze"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Coze",
+      "category": "ai_llm",
+      "sounds_like": [
+        "扣子"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "阶跃星辰",
+      "category": "ai_llm",
+      "sounds_like": [
+        "阶跃"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "StepFun",
+      "category": "ai_llm",
+      "sounds_like": [
+        "step fun"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "月之暗面",
+      "category": "ai_llm",
+      "sounds_like": [
+        "Moonshot"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Kimi",
+      "category": "ai_llm",
+      "sounds_like": [
+        "基米"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "智谱",
+      "category": "ai_llm",
+      "sounds_like": [
+        "智普",
+        "Zhipu"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "智谱清言",
+      "category": "ai_llm",
+      "sounds_like": [
+        "清言"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "GLM",
+      "category": "ai_llm",
+      "sounds_like": [
+        "g l m"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "MiniMax",
+      "category": "ai_llm",
+      "sounds_like": [
+        "mini max",
+        "稀宇科技"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "海螺AI",
+      "category": "ai_llm",
+      "sounds_like": [
+        "海螺"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "零一万物",
+      "category": "ai_llm",
+      "sounds_like": [
+        "01.AI"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "百川智能",
+      "category": "ai_llm",
+      "sounds_like": [
+        "百川"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "商汤",
+      "category": "ai_llm",
+      "sounds_like": [
+        "SenseTime"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "SenseNova",
+      "category": "ai_llm",
+      "sounds_like": [
+        "sense nova",
+        "日日新"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "讯飞星火",
+      "category": "ai_llm",
+      "sounds_like": [
+        "科大讯飞"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "腾讯混元",
+      "category": "ai_llm",
+      "sounds_like": [
+        "混元"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "文心一言",
+      "category": "ai_llm",
+      "sounds_like": [
+        "文心"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "百度智能云",
+      "category": "ai_llm",
+      "sounds_like": [
+        "千帆"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "可灵",
+      "category": "ai_llm",
+      "sounds_like": [
+        "Kling",
+        "快手可灵"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Kling",
+      "category": "ai_llm",
+      "sounds_like": [
+        "可灵"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "生数科技",
+      "category": "ai_llm",
+      "sounds_like": [
+        "Vidu"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Vidu",
+      "category": "ai_llm",
+      "sounds_like": [
+        "维杜"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "爱诗科技",
+      "category": "ai_llm",
+      "sounds_like": [
+        "PixVerse"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "PixVerse",
+      "category": "ai_llm",
+      "sounds_like": [
+        "pix verse"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "硅基流动",
+      "category": "ai_llm",
+      "sounds_like": [
+        "SiliconFlow"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "SiliconFlow",
+      "category": "ai_llm",
+      "sounds_like": [
+        "硅基流动"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "OpenRouter",
+      "category": "ai_llm",
+      "sounds_like": [
+        "open router"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Together AI",
+      "category": "ai_llm",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Groq",
+      "category": "ai_llm",
+      "sounds_like": [
+        "格罗克芯片"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Cerebras",
+      "category": "ai_llm",
+      "sounds_like": [
+        "赛勒布拉斯"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Fireworks AI",
+      "category": "ai_llm",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Replicate",
+      "category": "ai_llm",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Hugging Face",
+      "category": "ai_llm",
+      "sounds_like": [
+        "huggingface",
+        "抱抱脸"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "ModelScope",
+      "category": "ai_llm",
+      "sounds_like": [
+        "魔搭",
+        "model scope"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "魔搭",
+      "category": "ai_llm",
+      "sounds_like": [
+        "ModelScope"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Ollama",
+      "category": "ai_llm",
+      "sounds_like": [
+        "欧拉玛",
+        "o llama"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "vLLM",
+      "category": "ai_llm",
+      "sounds_like": [
+        "v l l m"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "SGLang",
+      "category": "ai_llm",
+      "sounds_like": [
+        "s g lang",
+        "sg lang"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "llama.cpp",
+      "category": "ai_llm",
+      "sounds_like": [
+        "llama cpp"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "oMLX",
+      "category": "ai_llm",
+      "sounds_like": [
+        "o mlx"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "MLX",
+      "category": "ai_llm",
+      "sounds_like": [
+        "m l x"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "TensorRT",
+      "category": "ai_llm",
+      "sounds_like": [
+        "tensor rt"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "LangChain",
+      "category": "ai_llm",
+      "sounds_like": [
+        "lang chain"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "LangGraph",
+      "category": "ai_llm",
+      "sounds_like": [
+        "lang graph"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "LlamaIndex",
+      "category": "ai_llm",
+      "sounds_like": [
+        "llama index"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Dify",
+      "category": "ai_llm",
+      "sounds_like": [
+        "di fy"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "FastGPT",
+      "category": "ai_llm",
+      "sounds_like": [
+        "fast gpt"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "RAGFlow",
+      "category": "ai_llm",
+      "sounds_like": [
+        "rag flow"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "n8n",
+      "category": "ai_llm",
+      "sounds_like": [
+        "n 8 n"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "ComfyUI",
+      "category": "ai_llm",
+      "sounds_like": [
+        "comfy ui"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Cursor",
+      "category": "ai_llm",
+      "sounds_like": [
+        "卡瑟"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Windsurf",
+      "category": "ai_llm",
+      "sounds_like": [
+        "wind surf"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Codex",
+      "category": "ai_llm",
+      "sounds_like": [
+        "code x"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Devin",
+      "category": "ai_llm",
+      "sounds_like": [
+        "德文"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Manus",
+      "category": "ai_llm",
+      "sounds_like": [
+        "马努斯"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Lovable",
+      "category": "ai_llm",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "OpenCode",
+      "category": "ai_llm",
+      "sounds_like": [
+        "open code"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "OpenClaw",
+      "category": "ai_llm",
+      "sounds_like": [
+        "open claw"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Blurt",
+      "category": "ai_llm",
+      "sounds_like": [
+        "口喷机",
+        "口喷鸡"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Orca",
+      "category": "ai_llm",
+      "sounds_like": [
+        "奥卡",
+        "ORC"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Conductor",
+      "category": "ai_llm",
+      "sounds_like": [
+        "康达克特",
+        "Konato"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "sherpa-onnx",
+      "category": "ai_llm",
+      "sounds_like": [
+        "sherpa onnx"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "FunASR",
+      "category": "ai_llm",
+      "sounds_like": [
+        "fun asr"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "SenseVoice",
+      "category": "ai_llm",
+      "sounds_like": [
+        "sense voice"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "FireRedASR",
+      "category": "ai_llm",
+      "sounds_like": [
+        "fire red asr"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Whisper",
+      "category": "ai_llm",
+      "sounds_like": [
+        "威斯珀"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "CosyVoice",
+      "category": "ai_llm",
+      "sounds_like": [
+        "cosy voice"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "IndexTTS",
+      "category": "ai_llm",
+      "sounds_like": [
+        "index tts"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Fish Speech",
+      "category": "ai_llm",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Kokoro",
+      "category": "ai_llm",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "NVIDIA",
+      "category": "hardware",
+      "sounds_like": [
+        "英伟达",
+        "恩伟达"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "英伟达",
+      "category": "hardware",
+      "sounds_like": [
+        "NVIDIA"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "AMD",
+      "category": "hardware",
+      "sounds_like": [
+        "a m d",
+        "超威"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Intel",
+      "category": "hardware",
+      "sounds_like": [
+        "英特尔"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "台积电",
+      "category": "hardware",
+      "sounds_like": [
+        "TSMC"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "TSMC",
+      "category": "hardware",
+      "sounds_like": [
+        "台积电"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "ASML",
+      "category": "hardware",
+      "sounds_like": [
+        "阿斯麦",
+        "a s m l"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "阿斯麦",
+      "category": "hardware",
+      "sounds_like": [
+        "ASML"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "ARM",
+      "category": "hardware",
+      "sounds_like": [
+        "安谋"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "高通",
+      "category": "hardware",
+      "sounds_like": [
+        "Qualcomm"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Qualcomm",
+      "category": "hardware",
+      "sounds_like": [
+        "高通"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "骁龙",
+      "category": "hardware",
+      "sounds_like": [
+        "Snapdragon"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "联发科",
+      "category": "hardware",
+      "sounds_like": [
+        "MediaTek",
+        "发哥"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "天玑",
+      "category": "hardware",
+      "sounds_like": [
+        "Dimensity"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "博通",
+      "category": "hardware",
+      "sounds_like": [
+        "Broadcom"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Broadcom",
+      "category": "hardware",
+      "sounds_like": [
+        "博通"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "三星",
+      "category": "hardware",
+      "sounds_like": [
+        "Samsung"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "SK海力士",
+      "category": "hardware",
+      "sounds_like": [
+        "海力士",
+        "SK Hynix"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "美光",
+      "category": "hardware",
+      "sounds_like": [
+        "Micron"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "长江存储",
+      "category": "hardware",
+      "sounds_like": [
+        "YMTC"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "长鑫存储",
+      "category": "hardware",
+      "sounds_like": [
+        "CXMT"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "海思",
+      "category": "hardware",
+      "sounds_like": [
+        "HiSilicon"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "麒麟",
+      "category": "hardware",
+      "sounds_like": [
+        "Kirin"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "昇腾",
+      "category": "hardware",
+      "sounds_like": [
+        "Ascend"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "寒武纪",
+      "category": "hardware",
+      "sounds_like": [
+        "Cambricon"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "摩尔线程",
+      "category": "hardware",
+      "sounds_like": [
+        "Moore Threads"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "壁仞科技",
+      "category": "hardware",
+      "sounds_like": [
+        "壁仞"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "沐曦",
+      "category": "hardware",
+      "sounds_like": [
+        "MetaX"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "地平线",
+      "category": "hardware",
+      "sounds_like": [
+        "Horizon Robotics"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "黑芝麻智能",
+      "category": "hardware",
+      "sounds_like": [
+        "黑芝麻"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "德州仪器",
+      "category": "hardware",
+      "sounds_like": [
+        "TI"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "意法半导体",
+      "category": "hardware",
+      "sounds_like": [
+        "STMicro"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "STM32",
+      "category": "hardware",
+      "sounds_like": [
+        "s t m 32"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "乐鑫",
+      "category": "hardware",
+      "sounds_like": [
+        "Espressif"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "ESP32",
+      "category": "hardware",
+      "sounds_like": [
+        "e s p 32"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "树莓派",
+      "category": "hardware",
+      "sounds_like": [
+        "Raspberry Pi"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Raspberry Pi",
+      "category": "hardware",
+      "sounds_like": [
+        "树莓派"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Arduino",
+      "category": "hardware",
+      "sounds_like": [
+        "阿杜伊诺"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "瑞芯微",
+      "category": "hardware",
+      "sounds_like": [
+        "Rockchip"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "RK3588",
+      "category": "hardware",
+      "sounds_like": [
+        "r k 3588"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "全志",
+      "category": "hardware",
+      "sounds_like": [
+        "Allwinner"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "紫光展锐",
+      "category": "hardware",
+      "sounds_like": [
+        "展锐"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Apple Silicon",
+      "category": "hardware",
+      "sounds_like": [
+        "苹果芯片"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "MacBook Pro",
+      "category": "hardware",
+      "sounds_like": [
+        "麦布克"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Mac mini",
+      "category": "hardware",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Mac Studio",
+      "category": "hardware",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "iPad Pro",
+      "category": "hardware",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Vision Pro",
+      "category": "hardware",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "AirPods",
+      "category": "hardware",
+      "sounds_like": [
+        "air pods"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "华为",
+      "category": "hardware",
+      "sounds_like": [
+        "Huawei"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "小米",
+      "category": "hardware",
+      "sounds_like": [
+        "Xiaomi"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "红米",
+      "category": "hardware",
+      "sounds_like": [
+        "Redmi"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "OPPO",
+      "category": "hardware",
+      "sounds_like": [
+        "欧珀"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "vivo",
+      "category": "hardware",
+      "sounds_like": [
+        "维沃"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "一加",
+      "category": "hardware",
+      "sounds_like": [
+        "OnePlus"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "荣耀",
+      "category": "hardware",
+      "sounds_like": [
+        "Honor"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "魅族",
+      "category": "hardware",
+      "sounds_like": [
+        "Meizu"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Google Pixel",
+      "category": "hardware",
+      "sounds_like": [
+        "pixel"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "联想",
+      "category": "hardware",
+      "sounds_like": [
+        "Lenovo"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "ThinkPad",
+      "category": "hardware",
+      "sounds_like": [
+        "think pad"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "拯救者",
+      "category": "hardware",
+      "sounds_like": [
+        "Legion"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "华硕",
+      "category": "hardware",
+      "sounds_like": [
+        "ASUS"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "ROG",
+      "category": "hardware",
+      "sounds_like": [
+        "玩家国度",
+        "败家之眼"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "微星",
+      "category": "hardware",
+      "sounds_like": [
+        "MSI"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "技嘉",
+      "category": "hardware",
+      "sounds_like": [
+        "Gigabyte"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "七彩虹",
+      "category": "hardware",
+      "sounds_like": [
+        "Colorful"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "戴尔",
+      "category": "hardware",
+      "sounds_like": [
+        "Dell"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Alienware",
+      "category": "hardware",
+      "sounds_like": [
+        "外星人"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "惠普",
+      "category": "hardware",
+      "sounds_like": [
+        "HP"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "幽灵峡谷",
+      "category": "hardware",
+      "sounds_like": [
+        "NUC"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "NucBox",
+      "category": "hardware",
+      "sounds_like": [
+        "nuc box"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "铭凡",
+      "category": "hardware",
+      "sounds_like": [
+        "Minisforum"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Minisforum",
+      "category": "hardware",
+      "sounds_like": [
+        "铭凡"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "零刻",
+      "category": "hardware",
+      "sounds_like": [
+        "Beelink"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Beelink",
+      "category": "hardware",
+      "sounds_like": [
+        "零刻"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "极摩客",
+      "category": "hardware",
+      "sounds_like": [
+        "GMKtec"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "群晖",
+      "category": "hardware",
+      "sounds_like": [
+        "Synology"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Synology",
+      "category": "hardware",
+      "sounds_like": [
+        "群晖"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "威联通",
+      "category": "hardware",
+      "sounds_like": [
+        "QNAP"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "QNAP",
+      "category": "hardware",
+      "sounds_like": [
+        "威联通"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "极空间",
+      "category": "hardware",
+      "sounds_like": [
+        "ZSpace"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "绿联",
+      "category": "hardware",
+      "sounds_like": [
+        "UGREEN"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "铁威马",
+      "category": "hardware",
+      "sounds_like": [
+        "TerraMaster"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "飞牛",
+      "category": "hardware",
+      "sounds_like": [
+        "fnOS",
+        "飞牛OS"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "fnOS",
+      "category": "hardware",
+      "sounds_like": [
+        "fn os",
+        "飞牛"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "TrueNAS",
+      "category": "hardware",
+      "sounds_like": [
+        "true nas"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Unraid",
+      "category": "hardware",
+      "sounds_like": [
+        "un raid"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Proxmox",
+      "category": "hardware",
+      "sounds_like": [
+        "PVE"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "NanoPi",
+      "category": "hardware",
+      "sounds_like": [
+        "nano pi",
+        "友善电子"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "OpenWrt",
+      "category": "hardware",
+      "sounds_like": [
+        "open wrt"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "iStoreOS",
+      "category": "hardware",
+      "sounds_like": [
+        "istore os",
+        "爱思特"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "MikroTik",
+      "category": "hardware",
+      "sounds_like": [
+        "mikro tik",
+        "ROS"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Ubiquiti",
+      "category": "hardware",
+      "sounds_like": [
+        "UniFi",
+        "优倍快"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "UniFi",
+      "category": "hardware",
+      "sounds_like": [
+        "uni fi"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "TP-Link",
+      "category": "hardware",
+      "sounds_like": [
+        "tp link",
+        "普联"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "华三",
+      "category": "hardware",
+      "sounds_like": [
+        "H3C"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "思科",
+      "category": "hardware",
+      "sounds_like": [
+        "Cisco"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "希捷",
+      "category": "hardware",
+      "sounds_like": [
+        "Seagate"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "西部数据",
+      "category": "hardware",
+      "sounds_like": [
+        "WD",
+        "西数"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "铠侠",
+      "category": "hardware",
+      "sounds_like": [
+        "Kioxia"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "致态",
+      "category": "hardware",
+      "sounds_like": [
+        "ZhiTai"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "金士顿",
+      "category": "hardware",
+      "sounds_like": [
+        "Kingston"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "海盗船",
+      "category": "hardware",
+      "sounds_like": [
+        "Corsair"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "猫头鹰",
+      "category": "hardware",
+      "sounds_like": [
+        "Noctua"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "利民",
+      "category": "hardware",
+      "sounds_like": [
+        "Thermalright"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "海韵",
+      "category": "hardware",
+      "sounds_like": [
+        "Seasonic"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "追风者",
+      "category": "hardware",
+      "sounds_like": [
+        "Phanteks"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "联力",
+      "category": "hardware",
+      "sounds_like": [
+        "Lian Li"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "分形工艺",
+      "category": "hardware",
+      "sounds_like": [
+        "Fractal Design"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Razer",
+      "category": "hardware",
+      "sounds_like": [
+        "雷蛇"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "雷蛇",
+      "category": "hardware",
+      "sounds_like": [
+        "Razer"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "蝰蛇",
+      "category": "hardware",
+      "sounds_like": [
+        "葵蛇",
+        "DeathAdder"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "毒蝰",
+      "category": "hardware",
+      "sounds_like": [
+        "Viper"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "罗技",
+      "category": "hardware",
+      "sounds_like": [
+        "Logitech"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Logitech",
+      "category": "hardware",
+      "sounds_like": [
+        "罗技"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "卓威",
+      "category": "hardware",
+      "sounds_like": [
+        "ZOWIE"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "赛睿",
+      "category": "hardware",
+      "sounds_like": [
+        "SteelSeries"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "樱桃",
+      "category": "hardware",
+      "sounds_like": [
+        "Cherry"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Keychron",
+      "category": "hardware",
+      "sounds_like": [
+        "key chron",
+        "渴创"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "HHKB",
+      "category": "hardware",
+      "sounds_like": [
+        "h h k b"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "斐尔可",
+      "category": "hardware",
+      "sounds_like": [
+        "Filco"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Wooting",
+      "category": "hardware",
+      "sounds_like": [
+        "乌丁"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "索尼",
+      "category": "hardware",
+      "sounds_like": [
+        "Sony"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "佳能",
+      "category": "hardware",
+      "sounds_like": [
+        "Canon"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "尼康",
+      "category": "hardware",
+      "sounds_like": [
+        "Nikon"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "富士",
+      "category": "hardware",
+      "sounds_like": [
+        "Fujifilm"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "徕卡",
+      "category": "hardware",
+      "sounds_like": [
+        "Leica"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "哈苏",
+      "category": "hardware",
+      "sounds_like": [
+        "Hasselblad"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "适马",
+      "category": "hardware",
+      "sounds_like": [
+        "Sigma"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "腾龙",
+      "category": "hardware",
+      "sounds_like": [
+        "Tamron"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "大疆",
+      "category": "hardware",
+      "sounds_like": [
+        "DJI"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "影石",
+      "category": "hardware",
+      "sounds_like": [
+        "Insta360"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Insta360",
+      "category": "hardware",
+      "sounds_like": [
+        "影石"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "GoPro",
+      "category": "hardware",
+      "sounds_like": [
+        "go pro"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "森海塞尔",
+      "category": "hardware",
+      "sounds_like": [
+        "Sennheiser"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "拜雅",
+      "category": "hardware",
+      "sounds_like": [
+        "Beyerdynamic",
+        "拜亚动力"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "铁三角",
+      "category": "hardware",
+      "sounds_like": [
+        "Audio-Technica"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Bose",
+      "category": "hardware",
+      "sounds_like": [
+        "博士音响"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Sonos",
+      "category": "hardware",
+      "sounds_like": [
+        "索诺斯"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "舒尔",
+      "category": "hardware",
+      "sounds_like": [
+        "Shure"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "罗德",
+      "category": "hardware",
+      "sounds_like": [
+        "Rode"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "拓竹",
+      "category": "hardware",
+      "sounds_like": [
+        "Bambu Lab"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Bambu Lab",
+      "category": "hardware",
+      "sounds_like": [
+        "拓竹"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "创想三维",
+      "category": "hardware",
+      "sounds_like": [
+        "Creality"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "纵维立方",
+      "category": "hardware",
+      "sounds_like": [
+        "Anycubic"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "嘉立创",
+      "category": "hardware",
+      "sounds_like": [
+        "JLCPCB"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "立创EDA",
+      "category": "hardware",
+      "sounds_like": [
+        "EasyEDA"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "KiCad",
+      "category": "hardware",
+      "sounds_like": [
+        "ki cad"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Microsoft",
+      "category": "tech",
+      "sounds_like": [
+        "微软"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "AWS",
+      "category": "tech",
+      "sounds_like": [
+        "a w s"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Azure",
+      "category": "tech",
+      "sounds_like": [
+        "阿祖尔"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Cloudflare",
+      "category": "tech",
+      "sounds_like": [
+        "cloud flare",
+        "赛博菩萨"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Vercel",
+      "category": "tech",
+      "sounds_like": [
+        "ver cel"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Netlify",
+      "category": "tech",
+      "sounds_like": [
+        "netli fy"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Railway",
+      "category": "tech",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Supabase",
+      "category": "tech",
+      "sounds_like": [
+        "supa base"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Neon",
+      "category": "tech",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Upstash",
+      "category": "tech",
+      "sounds_like": [
+        "up stash"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "MongoDB",
+      "category": "tech",
+      "sounds_like": [
+        "mongo db"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Redis",
+      "category": "tech",
+      "sounds_like": [
+        "瑞迪斯"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "PostgreSQL",
+      "category": "tech",
+      "sounds_like": [
+        "Postgres",
+        "postgre sql"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "SQLite",
+      "category": "tech",
+      "sounds_like": [
+        "sql lite"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "DuckDB",
+      "category": "tech",
+      "sounds_like": [
+        "duck db"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "ClickHouse",
+      "category": "tech",
+      "sounds_like": [
+        "click house"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "LanceDB",
+      "category": "tech",
+      "sounds_like": [
+        "lance db"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Qdrant",
+      "category": "tech",
+      "sounds_like": [
+        "q drant"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Milvus",
+      "category": "tech",
+      "sounds_like": [
+        "米尔沃斯"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Elasticsearch",
+      "category": "tech",
+      "sounds_like": [
+        "elastic search"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Kafka",
+      "category": "tech",
+      "sounds_like": [
+        "卡夫卡"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Databricks",
+      "category": "tech",
+      "sounds_like": [
+        "data bricks"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Snowflake",
+      "category": "tech",
+      "sounds_like": [
+        "雪花数据"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "GitHub",
+      "category": "tech",
+      "sounds_like": [
+        "git hub",
+        "给哈"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "GitLab",
+      "category": "tech",
+      "sounds_like": [
+        "git lab",
+        "get lab"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Bitbucket",
+      "category": "tech",
+      "sounds_like": [
+        "bit bucket"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Linear",
+      "category": "tech",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Jira",
+      "category": "tech",
+      "sounds_like": [
+        "吉拉"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Notion",
+      "category": "tech",
+      "sounds_like": [
+        "浓神",
+        "no tion"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Obsidian",
+      "category": "tech",
+      "sounds_like": [
+        "黑曜石",
+        "ob"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Typora",
+      "category": "tech",
+      "sounds_like": [
+        "ty pora"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Raycast",
+      "category": "tech",
+      "sounds_like": [
+        "ray cast"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Alfred",
+      "category": "tech",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Figma",
+      "category": "tech",
+      "sounds_like": [
+        "菲格玛"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Framer",
+      "category": "tech",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Canva",
+      "category": "tech",
+      "sounds_like": [
+        "可画"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Docker",
+      "category": "tech",
+      "sounds_like": [
+        "刀客"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Kubernetes",
+      "category": "tech",
+      "sounds_like": [
+        "K8s",
+        "k 8 s"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "K3s",
+      "category": "tech",
+      "sounds_like": [
+        "k 3 s"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Terraform",
+      "category": "tech",
+      "sounds_like": [
+        "terra form"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Ansible",
+      "category": "tech",
+      "sounds_like": [
+        "安西布尔"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Tailscale",
+      "category": "tech",
+      "sounds_like": [
+        "tail scale",
+        "泰尔斯克"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "WireGuard",
+      "category": "tech",
+      "sounds_like": [
+        "wire guard"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "ZeroTier",
+      "category": "tech",
+      "sounds_like": [
+        "zero tier"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Shadowrocket",
+      "category": "tech",
+      "sounds_like": [
+        "Shell Rocket",
+        "小火箭",
+        "shadow rocket"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Clash",
+      "category": "tech",
+      "sounds_like": [
+        "克莱什"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Mihomo",
+      "category": "tech",
+      "sounds_like": [
+        "mi homo"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Surge",
+      "category": "tech",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Sing-box",
+      "category": "tech",
+      "sounds_like": [
+        "sing box"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Rime",
+      "category": "tech",
+      "sounds_like": [
+        "鼠须管"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Homebrew",
+      "category": "tech",
+      "sounds_like": [
+        "home brew"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "PyTorch",
+      "category": "tech",
+      "sounds_like": [
+        "py torch"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "ONNX",
+      "category": "tech",
+      "sounds_like": [
+        "o n n x"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Next.js",
+      "category": "tech",
+      "sounds_like": [
+        "next js"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "TypeScript",
+      "category": "tech",
+      "sounds_like": [
+        "type script"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "SwiftUI",
+      "category": "tech",
+      "sounds_like": [
+        "swift ui"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Electron",
+      "category": "tech",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Tauri",
+      "category": "tech",
+      "sounds_like": [
+        "陶瑞"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Tailwind",
+      "category": "tech",
+      "sounds_like": [
+        "tail wind"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Vite",
+      "category": "tech",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Issue",
+      "category": "tech",
+      "sounds_like": [
+        "Es",
+        "一休",
+        "伊修",
+        "一宿"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "PR",
+      "category": "tech",
+      "sounds_like": [
+        "p r",
+        "TPR"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Webhook",
+      "category": "tech",
+      "sounds_like": [
+        "web hook"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "WebSocket",
+      "category": "tech",
+      "sounds_like": [
+        "web socket"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "gRPC",
+      "category": "tech",
+      "sounds_like": [
+        "g r p c"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "GraphQL",
+      "category": "tech",
+      "sounds_like": [
+        "graph ql"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "MCP",
+      "category": "tech",
+      "sounds_like": [
+        "m c p",
+        "NCP"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "OAuth",
+      "category": "tech",
+      "sounds_like": [
+        "o auth"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Home Assistant",
+      "category": "tech",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "MQTT",
+      "category": "tech",
+      "sounds_like": [
+        "m q t t"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Zigbee",
+      "category": "tech",
+      "sounds_like": [
+        "zig bee"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "A24",
+      "category": "film",
+      "sounds_like": [
+        "a 24"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "皮克斯",
+      "category": "film",
+      "sounds_like": [
+        "Pixar"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Pixar",
+      "category": "film",
+      "sounds_like": [
+        "皮克斯"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "迪士尼",
+      "category": "film",
+      "sounds_like": [
+        "Disney"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "漫威",
+      "category": "film",
+      "sounds_like": [
+        "Marvel"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "华纳兄弟",
+      "category": "film",
+      "sounds_like": [
+        "Warner Bros"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "环球影业",
+      "category": "film",
+      "sounds_like": [
+        "Universal"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "派拉蒙",
+      "category": "film",
+      "sounds_like": [
+        "Paramount"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "索尼影业",
+      "category": "film",
+      "sounds_like": [
+        "哥伦比亚影业"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "米高梅",
+      "category": "film",
+      "sounds_like": [
+        "MGM"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "狮门影业",
+      "category": "film",
+      "sounds_like": [
+        "Lionsgate"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "梦工厂",
+      "category": "film",
+      "sounds_like": [
+        "DreamWorks"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "吉卜力",
+      "category": "film",
+      "sounds_like": [
+        "Ghibli",
+        "吉布力"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "京都动画",
+      "category": "film",
+      "sounds_like": [
+        "京阿尼"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "MAPPA",
+      "category": "film",
+      "sounds_like": [
+        "m a p p a"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "飞碟社",
+      "category": "film",
+      "sounds_like": [
+        "ufotable"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "追光动画",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "光线传媒",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Netflix",
+      "category": "film",
+      "sounds_like": [
+        "网飞",
+        "奈飞"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "网飞",
+      "category": "film",
+      "sounds_like": [
+        "Netflix"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "HBO",
+      "category": "film",
+      "sounds_like": [
+        "h b o"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Apple TV+",
+      "category": "film",
+      "sounds_like": [
+        "apple tv"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Prime Video",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Disney+",
+      "category": "film",
+      "sounds_like": [
+        "disney plus"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "IMDb",
+      "category": "film",
+      "sounds_like": [
+        "i m d b"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "烂番茄",
+      "category": "film",
+      "sounds_like": [
+        "Rotten Tomatoes"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Letterboxd",
+      "category": "film",
+      "sounds_like": [
+        "letter boxd"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "豆瓣",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "IMAX",
+      "category": "film",
+      "sounds_like": [
+        "i max"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "杜比视界",
+      "category": "film",
+      "sounds_like": [
+        "Dolby Vision"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "杜比全景声",
+      "category": "film",
+      "sounds_like": [
+        "Dolby Atmos"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "奥斯卡",
+      "category": "film",
+      "sounds_like": [
+        "Oscars"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "戛纳电影节",
+      "category": "film",
+      "sounds_like": [
+        "戛纳"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "威尼斯电影节",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "柏林电影节",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "金球奖",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "金马奖",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "金像奖",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "克林特·伊斯特伍德",
+      "category": "film",
+      "sounds_like": [
+        "克林特医生特伍德",
+        "伊斯特伍德",
+        "Clint Eastwood"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "克里斯托弗·诺兰",
+      "category": "film",
+      "sounds_like": [
+        "诺兰",
+        "Nolan"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "丹尼斯·维伦纽瓦",
+      "category": "film",
+      "sounds_like": [
+        "维伦纽瓦",
+        "维伦纽夫",
+        "Villeneuve"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "昆汀·塔伦蒂诺",
+      "category": "film",
+      "sounds_like": [
+        "昆汀",
+        "塔伦蒂诺",
+        "Tarantino"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "马丁·斯科塞斯",
+      "category": "film",
+      "sounds_like": [
+        "斯科塞斯",
+        "老马丁",
+        "Scorsese"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "史蒂文·斯皮尔伯格",
+      "category": "film",
+      "sounds_like": [
+        "斯皮尔伯格",
+        "Spielberg"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "詹姆斯·卡梅隆",
+      "category": "film",
+      "sounds_like": [
+        "卡梅隆",
+        "Cameron"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "雷德利·斯科特",
+      "category": "film",
+      "sounds_like": [
+        "雷德利斯科特",
+        "Ridley Scott"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "大卫·芬奇",
+      "category": "film",
+      "sounds_like": [
+        "芬奇",
+        "David Fincher"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "斯坦利·库布里克",
+      "category": "film",
+      "sounds_like": [
+        "库布里克",
+        "Kubrick"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "阿尔弗雷德·希区柯克",
+      "category": "film",
+      "sounds_like": [
+        "希区柯克",
+        "Hitchcock"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "弗朗西斯·科波拉",
+      "category": "film",
+      "sounds_like": [
+        "科波拉",
+        "Coppola"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "黑泽明",
+      "category": "film",
+      "sounds_like": [
+        "黑泽民"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "小津安二郎",
+      "category": "film",
+      "sounds_like": [
+        "小津"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "宫崎骏",
+      "category": "film",
+      "sounds_like": [
+        "宫崎俊"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "新海诚",
+      "category": "film",
+      "sounds_like": [
+        "新海城"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "今敏",
+      "category": "film",
+      "sounds_like": [
+        "金敏"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "细田守",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "是枝裕和",
+      "category": "film",
+      "sounds_like": [
+        "是枝欲和"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "奉俊昊",
+      "category": "film",
+      "sounds_like": [
+        "奉俊豪"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "朴赞郁",
+      "category": "film",
+      "sounds_like": [
+        "朴赞育"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "李沧东",
+      "category": "film",
+      "sounds_like": [
+        "李仓东"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "滨口龙介",
+      "category": "film",
+      "sounds_like": [
+        "滨口龙借"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "韦斯·安德森",
+      "category": "film",
+      "sounds_like": [
+        "韦斯安德森",
+        "Wes Anderson"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "保罗·托马斯·安德森",
+      "category": "film",
+      "sounds_like": [
+        "PTA"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "达米恩·查泽雷",
+      "category": "film",
+      "sounds_like": [
+        "查泽雷",
+        "Chazelle"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "约格斯·兰斯莫斯",
+      "category": "film",
+      "sounds_like": [
+        "兰斯莫斯",
+        "Lanthimos"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "王家卫",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "李安",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "杨德昌",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "侯孝贤",
+      "category": "film",
+      "sounds_like": [
+        "侯孝闲"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "蔡明亮",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "张艺谋",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "陈凯歌",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "姜文",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "贾樟柯",
+      "category": "film",
+      "sounds_like": [
+        "贾章柯"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "毕赣",
+      "category": "film",
+      "sounds_like": [
+        "毕干"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "郭帆",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "乌尔善",
+      "category": "film",
+      "sounds_like": [
+        "乌尔山"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "杜琪峰",
+      "category": "film",
+      "sounds_like": [
+        "杜奇峰"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "周星驰",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "徐克",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "许鞍华",
+      "category": "film",
+      "sounds_like": [
+        "许安华"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "吴宇森",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "宁浩",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "文牧野",
+      "category": "film",
+      "sounds_like": [
+        "文木野"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "忻钰坤",
+      "category": "film",
+      "sounds_like": [
+        "新玉坤"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "邵艺辉",
+      "category": "film",
+      "sounds_like": [
+        "邵意辉"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "莱昂纳多·迪卡普里奥",
+      "category": "film",
+      "sounds_like": [
+        "小李子",
+        "迪卡普里奥",
+        "莱昂纳多"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "布拉德·皮特",
+      "category": "film",
+      "sounds_like": [
+        "布拉德皮特",
+        "皮特"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "汤姆·克鲁斯",
+      "category": "film",
+      "sounds_like": [
+        "阿汤哥",
+        "克鲁斯"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "基努·里维斯",
+      "category": "film",
+      "sounds_like": [
+        "基努里维斯",
+        "里维斯"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "小罗伯特·唐尼",
+      "category": "film",
+      "sounds_like": [
+        "唐尼",
+        "RDJ"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "基里安·墨菲",
+      "category": "film",
+      "sounds_like": [
+        "基里安墨菲",
+        "墨菲"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "提莫西·查拉梅",
+      "category": "film",
+      "sounds_like": [
+        "甜茶",
+        "查拉梅"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "瑞恩·高斯林",
+      "category": "film",
+      "sounds_like": [
+        "高司令",
+        "高斯林"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "马特·达蒙",
+      "category": "film",
+      "sounds_like": [
+        "马特达蒙",
+        "达蒙"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "克里斯蒂安·贝尔",
+      "category": "film",
+      "sounds_like": [
+        "贝尔"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "华金·菲尼克斯",
+      "category": "film",
+      "sounds_like": [
+        "菲尼克斯"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "阿尔·帕西诺",
+      "category": "film",
+      "sounds_like": [
+        "帕西诺"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "罗伯特·德尼罗",
+      "category": "film",
+      "sounds_like": [
+        "德尼罗"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "摩根·弗里曼",
+      "category": "film",
+      "sounds_like": [
+        "弗里曼"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "梅丽尔·斯特里普",
+      "category": "film",
+      "sounds_like": [
+        "梅姨",
+        "斯特里普"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "凯特·布兰切特",
+      "category": "film",
+      "sounds_like": [
+        "大魔王",
+        "布兰切特"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "斯嘉丽·约翰逊",
+      "category": "film",
+      "sounds_like": [
+        "寡姐",
+        "斯嘉丽"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "艾玛·斯通",
+      "category": "film",
+      "sounds_like": [
+        "石头姐",
+        "艾玛斯通"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "安妮·海瑟薇",
+      "category": "film",
+      "sounds_like": [
+        "海瑟薇"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "娜塔莉·波特曼",
+      "category": "film",
+      "sounds_like": [
+        "波特曼"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "赞达亚",
+      "category": "film",
+      "sounds_like": [
+        "Zendaya"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "梁朝伟",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "张曼玉",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "周润发",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "张国荣",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "刘德华",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "古天乐",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "巩俐",
+      "category": "film",
+      "sounds_like": [
+        "巩立"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "章子怡",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "周迅",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "汤唯",
+      "category": "film",
+      "sounds_like": [
+        "汤伟"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "舒淇",
+      "category": "film",
+      "sounds_like": [
+        "舒奇"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "张震",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "黄渤",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "沈腾",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "雷佳音",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "张译",
+      "category": "film",
+      "sounds_like": [
+        "张艺"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "朱一龙",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "易烊千玺",
+      "category": "film",
+      "sounds_like": [
+        "易洋千玺"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "星际穿越",
+      "category": "film",
+      "sounds_like": [
+        "Interstellar"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "盗梦空间",
+      "category": "film",
+      "sounds_like": [
+        "Inception"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "奥本海默",
+      "category": "film",
+      "sounds_like": [
+        "Oppenheimer"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "沙丘",
+      "category": "film",
+      "sounds_like": [
+        "Dune"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "银翼杀手",
+      "category": "film",
+      "sounds_like": [
+        "Blade Runner"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "黑客帝国",
+      "category": "film",
+      "sounds_like": [
+        "Matrix"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "肖申克的救赎",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "教父",
+      "category": "film",
+      "sounds_like": [
+        "Godfather"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "低俗小说",
+      "category": "film",
+      "sounds_like": [
+        "Pulp Fiction"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "搏击俱乐部",
+      "category": "film",
+      "sounds_like": [
+        "Fight Club"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "寄生虫",
+      "category": "film",
+      "sounds_like": [
+        "Parasite"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "千与千寻",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "流浪地球",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "繁花",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "漫长的季节",
+      "category": "film",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "绝命毒师",
+      "category": "film",
+      "sounds_like": [
+        "Breaking Bad"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "风骚律师",
+      "category": "film",
+      "sounds_like": [
+        "Better Call Saul"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "权力的游戏",
+      "category": "film",
+      "sounds_like": [
+        "Game of Thrones"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "继承之战",
+      "category": "film",
+      "sounds_like": [
+        "Succession"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "黑镜",
+      "category": "film",
+      "sounds_like": [
+        "Black Mirror"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "怪奇物语",
+      "category": "film",
+      "sounds_like": [
+        "Stranger Things"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "双城之战",
+      "category": "film",
+      "sounds_like": [
+        "Arcane"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "兰卡斯特大学",
+      "category": "university",
+      "sounds_like": [
+        "蓝卡斯特大学",
+        "兰卡斯特"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "兰卡",
+      "category": "university",
+      "sounds_like": [
+        "蓝卡"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "华威大学",
+      "category": "university",
+      "sounds_like": [
+        "华为大学"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "华威",
+      "category": "university",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "SOAS",
+      "category": "university",
+      "sounds_like": [
+        "索阿斯",
+        "so as"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "伦敦大学亚非学院",
+      "category": "university",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "港中文",
+      "category": "university",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "香港中文大学",
+      "category": "university",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "港科大",
+      "category": "university",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "香港大学",
+      "category": "university",
+      "sounds_like": [
+        "港大"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "香港理工大学",
+      "category": "university",
+      "sounds_like": [
+        "港理工"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "香港城市大学",
+      "category": "university",
+      "sounds_like": [
+        "港城大"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "UCL",
+      "category": "university",
+      "sounds_like": [
+        "u c l"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "LSE",
+      "category": "university",
+      "sounds_like": [
+        "l s e"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "帝国理工",
+      "category": "university",
+      "sounds_like": [
+        "IC"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "KCL",
+      "category": "university",
+      "sounds_like": [
+        "k c l"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "牛津大学",
+      "category": "university",
+      "sounds_like": [
+        "牛津"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "剑桥大学",
+      "category": "university",
+      "sounds_like": [
+        "剑桥"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "曼彻斯特大学",
+      "category": "university",
+      "sounds_like": [
+        "曼大"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "爱丁堡大学",
+      "category": "university",
+      "sounds_like": [
+        "爱大"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "布里斯托大学",
+      "category": "university",
+      "sounds_like": [
+        "布大"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "杜伦大学",
+      "category": "university",
+      "sounds_like": [
+        "杜伦"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "伯明翰大学",
+      "category": "university",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "利兹大学",
+      "category": "university",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "谢菲尔德大学",
+      "category": "university",
+      "sounds_like": [
+        "谢菲"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "南安普顿大学",
+      "category": "university",
+      "sounds_like": [
+        "南安"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "诺丁汉大学",
+      "category": "university",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "拉夫堡大学",
+      "category": "university",
+      "sounds_like": [
+        "拉夫堡"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "圣安德鲁斯大学",
+      "category": "university",
+      "sounds_like": [
+        "圣安"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "格拉斯哥大学",
+      "category": "university",
+      "sounds_like": [
+        "格拉"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "斯坦福",
+      "category": "university",
+      "sounds_like": [
+        "史丹福",
+        "Stanford"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "MIT",
+      "category": "university",
+      "sounds_like": [
+        "m i t",
+        "麻省理工"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "CMU",
+      "category": "university",
+      "sounds_like": [
+        "c m u",
+        "卡内基梅隆"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "伯克利",
+      "category": "university",
+      "sounds_like": [
+        "UC Berkeley"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "哈佛",
+      "category": "university",
+      "sounds_like": [
+        "Harvard"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "耶鲁",
+      "category": "university",
+      "sounds_like": [
+        "Yale"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "普林斯顿",
+      "category": "university",
+      "sounds_like": [
+        "Princeton"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "哥伦比亚大学",
+      "category": "university",
+      "sounds_like": [
+        "哥大"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "康奈尔",
+      "category": "university",
+      "sounds_like": [
+        "Cornell"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "芝加哥大学",
+      "category": "university",
+      "sounds_like": [
+        "芝大"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "宾夕法尼亚大学",
+      "category": "university",
+      "sounds_like": [
+        "宾大",
+        "UPenn"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "纽约大学",
+      "category": "university",
+      "sounds_like": [
+        "NYU"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "加州理工",
+      "category": "university",
+      "sounds_like": [
+        "Caltech"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "苏黎世联邦理工",
+      "category": "university",
+      "sounds_like": [
+        "ETH"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "新加坡国立大学",
+      "category": "university",
+      "sounds_like": [
+        "NUS",
+        "新国立"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "南洋理工",
+      "category": "university",
+      "sounds_like": [
+        "NTU"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "新南威尔士大学",
+      "category": "university",
+      "sounds_like": [
+        "UNSW"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "墨尔本大学",
+      "category": "university",
+      "sounds_like": [
+        "墨大"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "悉尼大学",
+      "category": "university",
+      "sounds_like": [
+        "悉大"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "东京大学",
+      "category": "university",
+      "sounds_like": [
+        "东大"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "京都大学",
+      "category": "university",
+      "sounds_like": [
+        "京大"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "复旦大学",
+      "category": "university",
+      "sounds_like": [
+        "复旦"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "上海交大",
+      "category": "university",
+      "sounds_like": [
+        "上交"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "浙江大学",
+      "category": "university",
+      "sounds_like": [
+        "浙大"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "中科大",
+      "category": "university",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "南京大学",
+      "category": "university",
+      "sounds_like": [
+        "南大"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "武汉大学",
+      "category": "university",
+      "sounds_like": [
+        "武大"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "华中科大",
+      "category": "university",
+      "sounds_like": [
+        "华科"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "中山大学",
+      "category": "university",
+      "sounds_like": [
+        "中大"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "哈工大",
+      "category": "university",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "北航",
+      "category": "university",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "同济大学",
+      "category": "university",
+      "sounds_like": [
+        "同济"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "西安交大",
+      "category": "university",
+      "sounds_like": [
+        "西交"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "北京理工",
+      "category": "university",
+      "sounds_like": [
+        "北理工"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "人民大学",
+      "category": "university",
+      "sounds_like": [
+        "人大"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "小红书",
+      "category": "brand",
+      "sounds_like": [
+        "RED"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "脉脉",
+      "category": "brand",
+      "sounds_like": [
+        "麦麦"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "雪球",
+      "category": "brand",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "得物",
+      "category": "brand",
+      "sounds_like": [
+        "德物"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "美图",
+      "category": "brand",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "淘天",
+      "category": "brand",
+      "sounds_like": [
+        "陶天"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "拼多多",
+      "category": "brand",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "美团",
+      "category": "brand",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "哔哩哔哩",
+      "category": "brand",
+      "sounds_like": [
+        "B站"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "知乎",
+      "category": "brand",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "即刻",
+      "category": "brand",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "飞书",
+      "category": "brand",
+      "sounds_like": [
+        "Lark"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "钉钉",
+      "category": "brand",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "同花顺",
+      "category": "brand",
+      "sounds_like": [
+        "同花"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "东方财富",
+      "category": "brand",
+      "sounds_like": [
+        "东财"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "富途",
+      "category": "brand",
+      "sounds_like": [
+        "富图"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "老虎证券",
+      "category": "brand",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "盈透证券",
+      "category": "brand",
+      "sounds_like": [
+        "IBKR"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Stripe",
+      "category": "brand",
+      "sounds_like": [
+        "思垂普"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "PayPal",
+      "category": "brand",
+      "sounds_like": [
+        "贝宝"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Wise",
+      "category": "brand",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Revolut",
+      "category": "brand",
+      "sounds_like": [
+        "瑞福卢特"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "瑞幸",
+      "category": "brand",
+      "sounds_like": [
+        "瑞兴"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "霸王茶姬",
+      "category": "brand",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "喜茶",
+      "category": "brand",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "奈雪",
+      "category": "brand",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "星巴克",
+      "category": "brand",
+      "sounds_like": [
+        "Starbucks"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Manner",
+      "category": "brand",
+      "sounds_like": [
+        "曼纳"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "山姆",
+      "category": "brand",
+      "sounds_like": [
+        "Sam's Club"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "盒马",
+      "category": "brand",
+      "sounds_like": [
+        "河马"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "胖东来",
+      "category": "brand",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Costco",
+      "category": "brand",
+      "sounds_like": [
+        "开市客"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "蔚来",
+      "category": "brand",
+      "sounds_like": [
+        "NIO",
+        "未来汽车"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "理想汽车",
+      "category": "brand",
+      "sounds_like": [
+        "Li Auto"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "小鹏",
+      "category": "brand",
+      "sounds_like": [
+        "XPeng"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "极氪",
+      "category": "brand",
+      "sounds_like": [
+        "Zeekr",
+        "极克"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "问界",
+      "category": "brand",
+      "sounds_like": [
+        "AITO",
+        "问戒"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "小米汽车",
+      "category": "brand",
+      "sounds_like": [
+        "SU7"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "领克",
+      "category": "brand",
+      "sounds_like": [
+        "Lynk & Co"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "阿维塔",
+      "category": "brand",
+      "sounds_like": [
+        "Avatr"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "智己",
+      "category": "brand",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "腾势",
+      "category": "brand",
+      "sounds_like": [
+        "Denza"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "特斯拉",
+      "category": "brand",
+      "sounds_like": [
+        "Tesla"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "比亚迪",
+      "category": "brand",
+      "sounds_like": [
+        "BYD"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "保时捷",
+      "category": "brand",
+      "sounds_like": [
+        "Porsche"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "法拉利",
+      "category": "brand",
+      "sounds_like": [
+        "Ferrari"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "兰博基尼",
+      "category": "brand",
+      "sounds_like": [
+        "Lamborghini"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "宝马",
+      "category": "brand",
+      "sounds_like": [
+        "BMW"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "奔驰",
+      "category": "brand",
+      "sounds_like": [
+        "Mercedes"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "奥迪",
+      "category": "brand",
+      "sounds_like": [
+        "Audi"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "沃尔沃",
+      "category": "brand",
+      "sounds_like": [
+        "Volvo"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "雷克萨斯",
+      "category": "brand",
+      "sounds_like": [
+        "Lexus"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "始祖鸟",
+      "category": "brand",
+      "sounds_like": [
+        "Arc'teryx"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "萨洛蒙",
+      "category": "brand",
+      "sounds_like": [
+        "Salomon"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "凯乐石",
+      "category": "brand",
+      "sounds_like": [
+        "KAILAS"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "巴塔哥尼亚",
+      "category": "brand",
+      "sounds_like": [
+        "Patagonia"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "迪卡侬",
+      "category": "brand",
+      "sounds_like": [
+        "Decathlon"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "优衣库",
+      "category": "brand",
+      "sounds_like": [
+        "Uniqlo"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "lululemon",
+      "category": "brand",
+      "sounds_like": [
+        "露露乐蒙"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "昂跑",
+      "category": "brand",
+      "sounds_like": [
+        "On Running"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "HOKA",
+      "category": "brand",
+      "sounds_like": [
+        "霍卡"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "亚瑟士",
+      "category": "brand",
+      "sounds_like": [
+        "ASICS"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "New Balance",
+      "category": "brand",
+      "sounds_like": [
+        "新百伦"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "耐克",
+      "category": "brand",
+      "sounds_like": [
+        "Nike"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "阿迪达斯",
+      "category": "brand",
+      "sounds_like": [
+        "Adidas"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "拉夫劳伦",
+      "category": "brand",
+      "sounds_like": [
+        "Ralph Lauren"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "爱马仕",
+      "category": "brand",
+      "sounds_like": [
+        "Hermes"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "路易威登",
+      "category": "brand",
+      "sounds_like": [
+        "LV"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "香奈儿",
+      "category": "brand",
+      "sounds_like": [
+        "Chanel"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "劳力士",
+      "category": "brand",
+      "sounds_like": [
+        "Rolex"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "欧米茄",
+      "category": "brand",
+      "sounds_like": [
+        "Omega"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "百达翡丽",
+      "category": "brand",
+      "sounds_like": [
+        "Patek Philippe"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Sam Altman",
+      "category": "person",
+      "sounds_like": [
+        "奥特曼",
+        "奥尔特曼"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Dario Amodei",
+      "category": "person",
+      "sounds_like": [
+        "阿莫迪",
+        "dario"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Demis Hassabis",
+      "category": "person",
+      "sounds_like": [
+        "哈萨比斯"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Andrej Karpathy",
+      "category": "person",
+      "sounds_like": [
+        "卡帕西",
+        "karpathy"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Ilya Sutskever",
+      "category": "person",
+      "sounds_like": [
+        "伊利亚",
+        "苏茨克维"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Yann LeCun",
+      "category": "person",
+      "sounds_like": [
+        "杨立昆",
+        "lecun"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Geoffrey Hinton",
+      "category": "person",
+      "sounds_like": [
+        "辛顿",
+        "hinton"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Yoshua Bengio",
+      "category": "person",
+      "sounds_like": [
+        "本吉奥",
+        "bengio"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Jensen Huang",
+      "category": "person",
+      "sounds_like": [
+        "黄仁勋",
+        "老黄"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "黄仁勋",
+      "category": "person",
+      "sounds_like": [
+        "黄人勋"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "苏姿丰",
+      "category": "person",
+      "sounds_like": [
+        "Lisa Su",
+        "苏妈"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Elon Musk",
+      "category": "person",
+      "sounds_like": [
+        "马斯克"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Tim Cook",
+      "category": "person",
+      "sounds_like": [
+        "库克"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Satya Nadella",
+      "category": "person",
+      "sounds_like": [
+        "纳德拉"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Sundar Pichai",
+      "category": "person",
+      "sounds_like": [
+        "皮查伊"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Mark Zuckerberg",
+      "category": "person",
+      "sounds_like": [
+        "扎克伯格"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Jeff Bezos",
+      "category": "person",
+      "sounds_like": [
+        "贝佐斯"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Linus Torvalds",
+      "category": "person",
+      "sounds_like": [
+        "林纳斯"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "梁文锋",
+      "category": "person",
+      "sounds_like": [
+        "梁文峰",
+        "梁文风"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "杨植麟",
+      "category": "person",
+      "sounds_like": [
+        "杨植林",
+        "杨志林"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "雷军",
+      "category": "person",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "张一鸣",
+      "category": "person",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "马化腾",
+      "category": "person",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "任正非",
+      "category": "person",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "余承东",
+      "category": "person",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "李彦宏",
+      "category": "person",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "周鸿祎",
+      "category": "person",
+      "sounds_like": [
+        "周鸿伟"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "罗永浩",
+      "category": "person",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "王兴",
+      "category": "person",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "黄峥",
+      "category": "person",
+      "sounds_like": [
+        "黄征"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "段永平",
+      "category": "person",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "巴菲特",
+      "category": "person",
+      "sounds_like": [
+        "Buffett"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "查理·芒格",
+      "category": "person",
+      "sounds_like": [
+        "芒格",
+        "Munger"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "达利欧",
+      "category": "person",
+      "sounds_like": [
+        "Ray Dalio"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "李大海",
+      "category": "person",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "刘知远",
+      "category": "person",
+      "sounds_like": [
+        "刘志远"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "孙茂松",
+      "category": "person",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "林俊旸",
+      "category": "person",
+      "sounds_like": [
+        "林俊阳",
+        "林俊扬"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "吴恩达",
+      "category": "person",
+      "sounds_like": [
+        "Andrew Ng"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "李飞飞",
+      "category": "person",
+      "sounds_like": [
+        "Fei-Fei Li"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "何恺明",
+      "category": "person",
+      "sounds_like": [
+        "何凯明"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "何同学",
+      "category": "person",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "影视飓风",
+      "category": "person",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "极客湾",
+      "category": "person",
+      "sounds_like": [
+        "Geekerwan"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "林亦",
+      "category": "person",
+      "sounds_like": [
+        "林一"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "马林诺夫斯基",
+      "category": "person",
+      "sounds_like": [
+        "Malinowski"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "克利福德·格尔茨",
+      "category": "person",
+      "sounds_like": [
+        "格尔茨",
+        "Geertz"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "列维-斯特劳斯",
+      "category": "person",
+      "sounds_like": [
+        "斯特劳斯",
+        "Levi-Strauss"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "布迪厄",
+      "category": "person",
+      "sounds_like": [
+        "布尔迪厄",
+        "Bourdieu"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "米歇尔·福柯",
+      "category": "person",
+      "sounds_like": [
+        "福柯",
+        "Foucault"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "马克斯·韦伯",
+      "category": "person",
+      "sounds_like": [
+        "韦伯",
+        "Weber"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "涂尔干",
+      "category": "person",
+      "sounds_like": [
+        "杜尔凯姆",
+        "Durkheim"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "费孝通",
+      "category": "person",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "项飙",
+      "category": "person",
+      "sounds_like": [
+        "项彪"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "罗翔",
+      "category": "person",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "许知远",
+      "category": "person",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "梁文道",
+      "category": "person",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "陈丹青",
+      "category": "person",
+      "sounds_like": [],
+      "source": "seed"
+    }
+  ]
+}

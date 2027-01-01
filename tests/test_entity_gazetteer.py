@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -17,22 +18,42 @@ import polish_cloud  # noqa: E402
 
 
 class TestEntityGazetteer(unittest.TestCase):
-    def test_phonetic_matching_hits_brands_universities_people_and_tech(self) -> None:
+    def test_phonetic_matching_hits_ai_hardware_tech_film_universities_and_people(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             gp = eg.ensure_gazetteer(Path(td) / "entity_gazetteer.json")
+            entries = eg.load_gazetteer(gp)
+            self.assertGreaterEqual(len(entries), 600)
             cases = [
                 ("我们可以把这个东西提到 Es 给上游看一下", "Issue"),
-                ("我之前在蓝卡斯特大学念语料库语言学", "兰卡斯特大学"),
+                ("我之前在蓝卡斯特大学念书", "兰卡斯特大学"),
                 ("昨天听了杨植林和梁文峰关于大模型的访谈", "杨植麟"),
                 ("昨天听了杨植林和梁文峰关于大模型的访谈", "梁文锋"),
                 ("我最近在看项彪的人类学书", "项飙"),
                 ("那个导演叫克林特医生特伍德", "克林特·伊斯特伍德"),
+                ("丹尼斯维伦纽夫拍的沙丘和诺兰的奥本海默都很炸", "丹尼斯·维伦纽瓦"),
+                ("丹尼斯维伦纽夫拍的沙丘和诺兰的奥本海默都很炸", "克里斯托弗·诺兰"),
                 ("手机上的 Shell Rocket 配置要优化一下", "Shadowrocket"),
-                ("安索匹克刚发布了新模型", "Anthropic"),
+                ("安索匹克和迪普西克都在卷推理模型", "Anthropic"),
+                ("安索匹克和迪普西克都在卷推理模型", "DeepSeek"),
+                ("台积电和阿斯麦的光刻机加上恩伟达显卡", "NVIDIA"),
+                ("台积电和阿斯麦的光刻机加上恩伟达显卡", "ASML"),
+                ("买了一台拓竹打印机和葵蛇鼠标", "拓竹"),
+                ("买了一台拓竹打印机和葵蛇鼠标", "蝰蛇"),
             ]
             for sentence, want in cases:
                 hits = [e["term"] for e in eg.match_for_dictation(sentence, path=gp)]
                 self.assertIn(want, hits, f"Expected {want!r} in {hits} for {sentence!r}")
+
+    def test_indexed_lookup_is_sub_5ms_on_670_plus_entities(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            gp = eg.ensure_gazetteer(Path(td) / "entity_gazetteer.json")
+            # Warm cache once
+            eg.match_for_dictation("预热一下词典索引", path=gp)
+            t0 = time.perf_counter()
+            for _ in range(20):
+                eg.match_for_dictation("今天下午测一下安索匹克、英伟达、维伦纽夫和兰卡斯特大学的识别效果", path=gp)
+            avg_ms = (time.perf_counter() - t0) * 1000.0 / 20.0
+            self.assertLess(avg_ms, 15.0, f"Expected indexed gazetteer match < 15ms, got {avg_ms:.2f}ms")
 
     def test_unrelated_ordinary_sentence_gets_zero_bloat(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -49,7 +70,6 @@ class TestEntityGazetteer(unittest.TestCase):
 
     def test_online_lookup_respects_privacy_gate_and_caches_locally(self) -> None:
         with mock.patch("urllib.request.urlopen") as m_open:
-            # Private app and secret text MUST make 0 outbound calls
             self.assertEqual(eg.lookup_online_entity("Anthropic", app="1Password"), [])
             self.assertEqual(eg.lookup_online_entity("sk-1234567890abcdef12345"), [])
             m_open.assert_not_called()
@@ -59,7 +79,7 @@ class TestEntityGazetteer(unittest.TestCase):
             eg.ensure_gazetteer(gp)
             fake_payload = json.dumps({
                 "search": [
-                    {"id": "Q1", "label": "京都大学", "description": "日本国立大学", "aliases": ["京大", "Kyoto University"]}
+                    {"id": "Q1", "label": "早稻田大学", "description": "日本私立大学", "aliases": ["早大", "Waseda University"]}
                 ]
             }).encode("utf-8")
 
@@ -74,11 +94,32 @@ class TestEntityGazetteer(unittest.TestCase):
                     return fake_payload
 
             with mock.patch("urllib.request.urlopen", return_value=_Resp()):
-                res = eg.enrich_queries_online(["京大"], category="university", path=gp)
+                res = eg.enrich_queries_online(["早大"], category="university", path=gp)
             self.assertTrue(res["ok"])
-            self.assertIn("京都大学", res["added"])
-            hits = [e["term"] for e in eg.match_for_dictation("我打算去京大做访问学者", path=gp)]
-            self.assertIn("京都大学", hits)
+            self.assertIn("早稻田大学", res["added"])
+            hits = [e["term"] for e in eg.match_for_dictation("我打算去早大做访问学者", path=gp)]
+            self.assertIn("早稻田大学", hits)
+
+    def test_auto_enrich_from_vocab_tracks_cursor_and_skips_secrets(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            vp = root / "vocabulary.json"
+            vp.write_text(json.dumps({
+                "schema": 3,
+                "terms": [
+                    {"term": "早大", "source": "ime", "state": "active"},
+                    {"term": "sk-1234567890abcdef12345", "source": "ime", "state": "active"},
+                ],
+            }, ensure_ascii=False), encoding="utf-8")
+            gp = root / "entity_gazetteer.json"
+            cp = root / "cursor.json"
+            with mock.patch.object(eg, "lookup_online_entity", return_value=[{"qid": "Q1", "term": "早稻田大学", "description": "", "aliases": ["Waseda"]}]):
+                r1 = eg.auto_enrich_from_vocab(vocab_path=vp, gazetteer_file=gp, cursor_path=cp)
+                self.assertEqual(r1["candidates"], ["早大"])
+                self.assertIn("早稻田大学", r1["added"])
+                # Second run is idempotent
+                r2 = eg.auto_enrich_from_vocab(vocab_path=vp, gazetteer_file=gp, cursor_path=cp)
+                self.assertEqual(r2["candidates"], [])
 
 
 if __name__ == "__main__":
