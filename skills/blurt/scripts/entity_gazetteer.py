@@ -250,9 +250,9 @@ def _alias_matches_raw(alias: str, raw: str, low_raw: str, raw_words: list[str])
     low_al = al.lower()
     if _CJK_RE.search(al):
         return (low_al in low_raw) or bool(len(al) >= 2 and vocab.sounds_in(al, raw))
-    if len(low_al) <= 3:
+    if " " not in low_al and "-" not in low_al:
         return low_al in raw_words
-    return low_al in low_raw
+    return bool(re.search(rf"(?<![a-z0-9]){re.escape(low_al)}(?![a-z0-9])", low_raw))
 
 
 def match_for_dictation(

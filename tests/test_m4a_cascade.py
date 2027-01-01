@@ -254,6 +254,19 @@ class TestM4aFourStageCascade(unittest.TestCase):
                 )
                 self.assertIn("HomeLab OS", ter)
                 assert dual is not None and dual.get("second_accepted") and dual.get("third_accepted")
+                self.assertEqual(dual.get("third_source"), "local")
+                msg = polish_cloud.user_message(
+                    "然后在 HomeLab 二 S 上全部更新一遍。",
+                    ["HomeLab OS"],
+                    {"second": "然后在后来把 os 上全部更新一遍。"},
+                    None,
+                )
+                self.assertIn("Also heard (local 3):", msg)
+                self.assertNotIn("Cloud heard:", msg)
+                self.assertIn('local3="', msg)
+                self.assertNotIn('cloud="', msg)
+        # 3. _has_latin_divergence catches Latin tokens in secondary ("secondary" key, not only "second")
+        self.assertTrue(gate.has_latin_divergence({"diffs": [{"primary": "不乐", "secondary": "blurt"}]}))
 
 
 if __name__ == "__main__":

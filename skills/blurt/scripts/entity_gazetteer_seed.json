@@ -5886,6 +5886,19 @@
         "变形金刚架构"
       ],
       "source": "seed"
+    },
+    {
+      "term": "AI 味",
+      "category": "ai_llm",
+      "sounds_like": [
+        "AI位",
+        "AI 位",
+        "AIO位",
+        "AIO 位",
+        "a i 位",
+        "ai位"
+      ],
+      "source": "seed"
     }
   ]
 }

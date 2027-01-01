@@ -541,6 +541,12 @@ def _vote_key(text: str) -> str:
     return re.sub(r"[\s\-._/]+", "", (text or "").lower())
 
 
+def _is_pure_cjk_span(text: str) -> bool:
+    """True when `text` has >= 1 speech token and every token is a CJK character (no Latin/digits)."""
+    toks = tokenize(text)
+    return bool(toks) and all(CJK_RE.match(t) for t in toks)
+
+
 def _pick_cleaner(a: str, b: str, terms: list[str]) -> str:
     """Between two equivalent majority-agreeing variants, pick the cleaner spelling (vocab hit, then compact)."""
     a_hit = _vocab_hit_in_context(tokenize(a), 0, len(tokenize(a)), terms) if a else None
@@ -693,10 +699,15 @@ def _extract_tri_diffs(
             prefer = "primary" if winner == p_str else "secondary"
             reason = "2/3 recognizers agree"
         elif sk and sk == tk and sk != pk:
-            winner = _pick_cleaner(s_str, t_str, terms)
-            prefer_text = winner
-            prefer = "secondary" if winner == s_str else "tertiary"
-            reason = "2/3 recognizers agree"
+            # Guard: do NOT let two weaker secondary recognizers gang up with a forced "prefer"
+            # directive on pure-CJK spans against a non-empty primary (e.g. Qwen3-ASR "关进了确"
+            # vs Fun-ASR-Nano + MiniCPM-o both mishearing "关机的确"). Keep 2/3 override for
+            # Latin/technical/digit spans or when primary dropped the span (empty p_str).
+            if not (p_str and _is_pure_cjk_span(p_str) and _is_pure_cjk_span(s_str) and _is_pure_cjk_span(t_str)):
+                winner = _pick_cleaner(s_str, t_str, terms)
+                prefer_text = winner
+                prefer = "secondary" if winner == s_str else "tertiary"
+                reason = "2/3 recognizers agree"
         elif sck and sck == tck and sck == pck:
             # Spoken digits vs compact digits across 3 ways ("三五八八S" vs "3588S" vs "3588S")
             winner = _pick_cleaner(_pick_cleaner(s_str, t_str, terms), p_str, terms)
@@ -732,12 +743,14 @@ def compare(
     model: str | None = None,
     tertiary: str | None = None,
     third_model: str | None = None,
+    third_source: str | None = None,
 ) -> dict:
     """Compare primary against secondary (and optional tertiary/cloud) ASR transcripts."""
     pri = " ".join((primary or "").split())
     sec = " ".join((secondary or "").split())
     ter = " ".join((tertiary or "").split())
     pri_tokens = tokenize(pri)
+    t_src = third_source if third_source is not None else ("cloud" if ter else None)
 
     sec_ok, sec_reason, sec_sim = _validate_candidate(pri, pri_tokens, sec) if sec else (False, "empty", 0.0)
     ter_ok, ter_reason, ter_sim = _validate_candidate(pri, pri_tokens, ter) if ter else (False, None, 0.0)
@@ -755,6 +768,7 @@ def compare(
             "diffs": [],
             "model": model,
             "third_model": third_model,
+            "third_source": t_src,
         }
 
     terms = _extract_vocab_terms(vocab)
@@ -780,6 +794,7 @@ def compare(
             "diffs": diffs,
             "model": model,
             "third_model": third_model,
+            "third_source": t_src,
         }
 
     # 2-way fallback (either secondary or tertiary passed health gate)
@@ -805,6 +820,7 @@ def compare(
         "diffs": diffs,
         "model": model if sec_ok else (third_model or model),
         "third_model": third_model,
+        "third_source": t_src,
     }
 
 
@@ -830,8 +846,9 @@ def format_prompt_hint(dual: dict | None) -> str:
         if ways >= 3 and "tertiary" in d:
             t = d.get("tertiary") or "∅"
             pt = d.get("prefer_text")
+            t_label = "local3" if dual.get("third_source") == "local" else "cloud"
             note = f' -> prefer "{pt}" ({reason})' if pt and reason else (f' -> prefer "{pt}"' if pt else "")
-            lines.append(f'- primary="{p}" | local2="{s}" | cloud="{t}"{note}')
+            lines.append(f'- primary="{p}" | local2="{s}" | {t_label}="{t}"{note}')
         else:
             if prefer == "primary" and d.get("primary"):
                 note = f' (prefer "{p}": {reason})' if reason else f' (prefer "{p}")'

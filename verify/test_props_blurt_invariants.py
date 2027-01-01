@@ -18,6 +18,7 @@ if str(SCRIPTS) not in sys.path:
 
 import cloud_privacy_gate as gate  # noqa: E402
 import dictation_vocab as vocab  # noqa: E402
+import dual_asr  # noqa: E402
 import entity_gazetteer as eg  # noqa: E402
 import ime_vocab_sync as ime  # noqa: E402
 import m4a_dual_asr as m4a  # noqa: E402
@@ -185,3 +186,35 @@ def test_prop_track_b_bridge_exact_isolation(ta1: str, tb1: str, ta2: str) -> No
             assert gate.lookup_stage1_track_b(ta1) == tb1
             assert gate.lookup_stage1_track_b(ta2) == ""
             assert gate.lookup_stage1_track_b(ta1, max_age_s=-1.0) == ""
+
+
+@settings(max_examples=80, deadline=None)
+@given(
+    p_mid=st.sampled_from(["关进了", "可视化上面", "尝试性落证", "确定性笼子", "语义理解"]),
+    s_mid=st.sampled_from(["关机的", "可置换什么", "尝试性认证", "确定性聋子", "语意理结"]),
+)
+def test_prop_tri_asr_never_forces_pure_cjk_non_vocab_override_against_primary(p_mid: str, s_mid: str) -> None:
+    """H9: Two secondary recognizers sharing a pure-CJK slip never emit a forced prefer directive over primary,
+    and local Track B is never mislabeled as cloud= in the prompt hint."""
+    pri = f"这个分享上面不能说完全{p_mid}并且整体设计要继续优化"
+    sec = f"这个分享上面不能说完全{s_mid}并且整体设计要继续优化"
+    r = dual_asr.compare(pri, sec, tertiary=sec, third_source="local")
+    assert r["accepted"] and r["ways"] == 3
+    for d in r["diffs"]:
+        assert d.get("prefer") not in ("secondary", "tertiary")
+    hint = dual_asr.format_prompt_hint(r)
+    assert 'cloud="' not in hint
+    assert "-> prefer" not in hint
+
+
+@settings(max_examples=60, deadline=None)
+@given(
+    prefix=st.text(alphabet="abcdefghijklmnopqrstuvwxyz", min_size=1, max_size=4),
+    alias=st.sampled_from(["opus", "meta", "rust", "cuda", "vllm"]),
+)
+def test_prop_latin_alias_never_matches_inside_longer_word(prefix: str, alias: str) -> None:
+    """H6: Single-word Latin aliases enforce word boundaries and never match inside unrelated superstrings (e.g. Scopus -> opus)."""
+    raw = f"我们用 {prefix}{alias} 来跑测试"
+    low_raw = raw.lower()
+    raw_words = [w.lower() for w in eg._WORD_RE.findall(raw)]
+    assert not eg._alias_matches_raw(alias, raw, low_raw, raw_words)

@@ -322,8 +322,9 @@ def _has_latin_divergence(dual: dict[str, Any] | None) -> bool:
     for d in dual.get("diffs") or ():
         if not isinstance(d, dict):
             continue
-        if _LATIN_TOKEN_RE.search(str(d.get("primary") or "")) or _LATIN_TOKEN_RE.search(str(d.get("second") or "")):
-            return True
+        for k in ("primary", "secondary", "tertiary", "second"):
+            if _LATIN_TOKEN_RE.search(str(d.get(k) or "")):
+                return True
     return False
 
 

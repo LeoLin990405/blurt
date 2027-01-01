@@ -124,6 +124,22 @@ class TestEntityGazetteer(unittest.TestCase):
             for forbidden in ("蔚来", "海思", "智己", "教父", "徐克", "全志", "即刻", "极氪", "姜文", "李安"):
                 self.assertNotIn(forbidden, hits, f"False 2-char CJK hijack {forbidden!r} on {sentence!r}")
 
+    def test_latin_alias_requires_word_boundary_and_ai_wei_matches(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            gp = Path(td) / "entity_gazetteer.json"
+            eg.ensure_gazetteer(gp)
+            # "Scopus" must NOT trigger alias "opus" -> Claude Opus
+            scopus_hits = [h["term"] for h in eg.match_for_dictation("包括可视化上面要优化，用 Scopus 来跑吧。", path=gp)]
+            self.assertNotIn("Claude Opus", scopus_hits)
+            # Standalone "Opus" still matches Claude Opus
+            opus_hits = [h["term"] for h in eg.match_for_dictation("用 Opus 来跑吧。", path=gp)]
+            self.assertIn("Claude Opus", opus_hits)
+            # "AI位" / "AIO位" matches "AI 味", while plain "AI" does not
+            ai_wei_hits = eg.match_for_dictation("说实话，还是太丑了。现在AI位好重，去一下AI位，好吧。", path=gp)
+            self.assertTrue(any(h["term"] == "AI 味" and h.get("matched_span") == "AI位" for h in ai_wei_hits))
+            plain_ai_hits = [h["term"] for h in eg.match_for_dictation("我用 AI 写代码很快", path=gp)]
+            self.assertNotIn("AI 味", plain_ai_hits)
+
     def test_online_lookup_respects_privacy_gate_and_caches_locally(self) -> None:
         with mock.patch("urllib.request.urlopen") as m_open:
             self.assertEqual(eg.lookup_online_entity("Anthropic", app="1Password"), [])

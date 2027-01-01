@@ -133,3 +133,26 @@ def test_three_way_vocab_hit_beats_two_way_acoustic_slip():
     assert r["accepted"] and r["ways"] == 3
     llm_diffs = [d for d in r["diffs"] if d.get("prefer_text") == "LLM"]
     assert llm_diffs and all("Words: LLM" in (d.get("reason") or "") for d in llm_diffs)
+
+
+def test_three_way_does_not_force_pure_cjk_override_against_primary_and_labels_local3():
+    # Real 11:38:44 take: Qwen3-ASR ("关进了确定性的笼子") vs MiniCPM-o + Fun-ASR-Nano both slipping to "关机的确定性的笼子"
+    pri = "这个分享上面不能说完全关进了确定性的笼子，包括可视化上面要优化"
+    sec = "这个分享上面不能说完全关机的确定性的笼子，包括可证化什么呀优化"
+    ter = "这个分享上面不能说完全关机的确定性的笼子，包括可置换什么要优化"
+    r = D.compare(pri, sec, tertiary=ter, third_source="local")
+    assert r["accepted"] and r["ways"] == 3 and r["third_source"] == "local"
+    for d in r["diffs"]:
+        assert d.get("prefer") not in ("secondary", "tertiary"), f"Unexpected non-primary CJK override: {d}"
+    hint = D.format_prompt_hint(r)
+    assert 'local3="' in hint and 'cloud="' not in hint
+    assert '-> prefer "关机的确"' not in hint
+
+
+def test_three_way_still_allows_latin_majority_override_against_primary():
+    pri = "这个可视化用 Scopus 来跑吧"
+    sec = "这个可视化用 SKILL 来跑吧"
+    ter = "这个可视化用 SKILL 来跑吧"
+    r = D.compare(pri, sec, tertiary=ter, third_source="local")
+    assert r["accepted"] and r["ways"] == 3
+    assert any(d.get("prefer_text") == "SKILL" for d in r["diffs"])
