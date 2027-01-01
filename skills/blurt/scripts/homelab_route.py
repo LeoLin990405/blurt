@@ -535,3 +535,188 @@ def decide_systemone(
         return data if isinstance(data, dict) and isinstance(data.get("answers"), dict) else None
     except (OSError, ValueError, urllib.error.URLError):
         return None
+
+
+# ---------------------------------------------------------------------------
+# HomeLab OS v2 Real-Time Telemetry (`L0_realtime`) & 5-Lane WorkQueue Client
+# ---------------------------------------------------------------------------
+
+_FORBIDDEN_TELEMETRY_KEYS = frozenset({
+    "raw", "text", "transcript", "track_a", "track_b", "second", "third",
+    "before", "after", "selection", "hint", "prompt", "key", "token", "secret", "password",
+})
+_TELEMETRY_SECRET_RE = __import__("re").compile(
+    r"(?i)(?:sk-[a-z0-9_-]{12,}|ghp_[a-z0-9]{16,}|AIza[a-z0-9_-]{16,}|Bearer\s+\S+|\b\d{6}\b|\b\d{16,19}\b)"
+)
+
+
+def _workqueue_base_urls() -> list[str]:
+    bases: list[str] = []
+    for u in _mcp_urls():
+        b = u[:-4] if u.endswith("/mcp") else u.rstrip("/")
+        if b and b not in bases:
+            bases.append(b)
+    return bases
+
+
+def sanitize_telemetry_payload(payload: dict[str, Any] | None) -> dict[str, Any]:
+    """Strict privacy scrubber for N100 telemetry: strips any text/secret keys and sensitive strings."""
+    if not isinstance(payload, dict):
+        return {}
+    clean: dict[str, Any] = {}
+    for k, v in payload.items():
+        kl = str(k).strip().lower()
+        if not kl or kl in _FORBIDDEN_TELEMETRY_KEYS:
+            continue
+        if isinstance(v, (bool, int, float)) or v is None:
+            clean[str(k)] = v
+        elif isinstance(v, str):
+            s = v.strip()[:120]
+            if not _TELEMETRY_SECRET_RE.search(s):
+                clean[str(k)] = s
+    return clean
+
+
+def _post_n100_json(path: str, body_obj: dict[str, Any], *, timeout: float = 0.30, method: str = "POST") -> dict[str, Any] | None:
+    if not is_enabled():
+        return None
+    auth = _load_auth_header()
+    if not auth:
+        return None
+    headers = {"Authorization": auth, "Accept": "application/json"}
+    data: bytes | None = None
+    if method != "GET":
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(body_obj, ensure_ascii=False).encode("utf-8")
+    deadline = time.monotonic() + max(0.05, float(timeout))
+    for base in _workqueue_base_urls():
+        rem = deadline - time.monotonic()
+        if rem < 0.04:
+            break
+        try:
+            req = urllib.request.Request(f"{base}{path}", data=data, headers=headers, method=method)
+            with _DIRECT_OPENER.open(req, timeout=rem) as resp:
+                parsed = json.loads(resp.read().decode("utf-8", errors="replace"))
+            if isinstance(parsed, dict):
+                return parsed
+        except (OSError, ValueError, urllib.error.URLError):
+            continue
+    return None
+
+
+def emit_workqueue_event(
+    *,
+    kind: str,
+    node_id: str,
+    backend: str,
+    latency_ms: float,
+    ok: bool = True,
+    summary: str = "",
+    payload: dict[str, Any] | None = None,
+    lane: str = "L0_realtime",
+    app: str = "blurt",
+    error: str = "",
+    timeout: float = 0.30,
+) -> dict[str, Any] | None:
+    """Synchronously POST one privacy-scrubbed event to N100 `/api/v2/workqueue/events` (<= 300ms)."""
+    safe_summary = (summary or "").strip()[:160]
+    if _TELEMETRY_SECRET_RE.search(safe_summary):
+        safe_summary = "[redacted]"
+    safe_payload = sanitize_telemetry_payload(payload)
+    body: dict[str, Any] = {
+        "lane": lane,
+        "app": app,
+        "kind": kind,
+        "nodeId": node_id,
+        "backend": backend,
+        "latencyMs": round(max(0.0, float(latency_ms or 0.0)), 2),
+        "ok": bool(ok),
+        "summary": safe_summary,
+        "payloadJson": json.dumps(safe_payload, ensure_ascii=False, separators=(",", ":")),
+    }
+    if error:
+        safe_err = str(error).strip()[:160]
+        if not _TELEMETRY_SECRET_RE.search(safe_err):
+            body["error"] = safe_err
+    return _post_n100_json("/api/v2/workqueue/events", body, timeout=timeout, method="POST")
+
+
+def emit_workqueue_event_async(**kwargs: Any) -> None:
+    """Fire-and-forget daemon telemetry push to N100 `L0_realtime` (0 ms hot-path overhead, fail-silent)."""
+    if not is_enabled():
+        return
+    t = threading.Thread(target=emit_workqueue_event, kwargs=kwargs, daemon=True, name="blurt-wq-event")
+    try:
+        t.start()
+    except RuntimeError:
+        pass
+
+
+def wq_status(timeout: float = 1.5) -> dict[str, Any] | None:
+    """GET N100 `/api/v2/workqueue?limit=5` (videoBoost state, breakers, lanes)."""
+    return _post_n100_json("/api/v2/workqueue?limit=5", {}, timeout=timeout, method="GET")
+
+
+def wq_enqueue(
+    *,
+    idempotency_key: str,
+    kind: str,
+    lane: str = "L4_background",
+    app: str = "blurt",
+    payload: dict[str, Any] | None = None,
+    timeout: float = 2.0,
+) -> dict[str, Any] | None:
+    body = {
+        "idempotencyKey": idempotency_key,
+        "lane": lane,
+        "app": app,
+        "kind": kind,
+        "payloadJson": json.dumps(sanitize_telemetry_payload(payload), ensure_ascii=False, separators=(",", ":")),
+    }
+    return _post_n100_json("/api/v2/workqueue/jobs/enqueue", body, timeout=timeout, method="POST")
+
+
+def wq_claim(
+    *,
+    worker_id: str,
+    allowed_lanes: list[str] | None = None,
+    lease_ttl_ms: int = 300_000,
+    timeout: float = 2.0,
+) -> dict[str, Any] | None:
+    body = {
+        "workerId": worker_id,
+        "leaseTtlMs": int(lease_ttl_ms),
+        "allowedLanes": allowed_lanes or ["L4_background", "L3_batch"],
+    }
+    return _post_n100_json("/api/v2/workqueue/jobs/claim", body, timeout=timeout, method="POST")
+
+
+def wq_complete(
+    *,
+    job_id: str,
+    fence_token: int,
+    result: dict[str, Any] | None = None,
+    latency_ms: float = 0.0,
+    timeout: float = 2.0,
+) -> dict[str, Any] | None:
+    body = {
+        "jobId": job_id,
+        "fenceToken": int(fence_token),
+        "resultJson": json.dumps(sanitize_telemetry_payload(result), ensure_ascii=False, separators=(",", ":")),
+        "latencyMs": round(max(0.0, float(latency_ms)), 2),
+    }
+    return _post_n100_json("/api/v2/workqueue/jobs/complete", body, timeout=timeout, method="POST")
+
+
+def wq_fail(
+    *,
+    job_id: str,
+    fence_token: int,
+    error: str,
+    timeout: float = 2.0,
+) -> dict[str, Any] | None:
+    safe_err = str(error or "failed").strip()[:240]
+    if _TELEMETRY_SECRET_RE.search(safe_err):
+        safe_err = "[redacted]"
+    body = {"jobId": job_id, "fenceToken": int(fence_token), "error": safe_err}
+    return _post_n100_json("/api/v2/workqueue/jobs/fail", body, timeout=timeout, method="POST")

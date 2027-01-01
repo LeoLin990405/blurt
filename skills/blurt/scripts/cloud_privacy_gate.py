@@ -516,3 +516,25 @@ def audit_decision(event: dict[str, Any]) -> None:
             f.write(json.dumps(safe, ensure_ascii=False) + "\n")
     except OSError:
         pass
+    # Async best-effort push of text-free gate decision to N100 L0_realtime SSE dashboard
+    try:
+        import homelab_route
+        code = str(event.get("code") or "")
+        if code:
+            homelab_route.emit_workqueue_event_async(
+                lane="L0_realtime",
+                app="blurt",
+                kind="dictation.privacy_gate",
+                node_id="m5",
+                backend=str(event.get("model") or "privacy-gate"),
+                latency_ms=float(event.get("waited_ms") or 0.0),
+                ok=True,
+                summary=f"Gate {code} (allow={bool(event.get('allow'))})",
+                payload={
+                    "allow": bool(event.get("allow")),
+                    "code": code,
+                    "sim": event.get("local_similarity"),
+                },
+            )
+    except Exception:
+        pass

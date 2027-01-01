@@ -21,6 +21,8 @@ import corpus_prior as cp  # noqa: E402
 import dictation_vocab as vocab  # noqa: E402
 import dual_asr  # noqa: E402
 import entity_gazetteer as eg  # noqa: E402
+import homelab_offload as offload  # noqa: E402
+import homelab_route as hr  # noqa: E402
 import ime_vocab_sync as ime  # noqa: E402
 import m4a_dual_asr as m4a  # noqa: E402
 import polish  # noqa: E402
@@ -322,3 +324,31 @@ def test_prop_m4a_local_burst_blocks_consensus_dilution(span_len: int) -> None:
     """H13 live-code: Any localized diff span > CONSENSUS_MAX_SPAN_CHARS triggers has_local_burst=True."""
     d = {"diffs": [{"primary": "字" * span_len, "secondary": "词" * span_len}]}
     assert m4a.has_local_burst(d)
+
+
+@settings(max_examples=80, deadline=None)
+@given(
+    forbidden_key=st.sampled_from(["raw", "text", "transcript", "track_a", "track_b", "key", "token", "secret"]),
+    secret_body=st.text(alphabet="abcdefghijklmnopqrstuvwxyz0123456789", min_size=16, max_size=28),
+    app=st.sampled_from(_PRIVATE_APPS),
+)
+def test_prop_homelab_telemetry_and_offload_never_leak_text_or_secrets(
+    forbidden_key: str, secret_body: str, app: str
+) -> None:
+    """H15 live-code: N100 telemetry sanitizer strips all forbidden text/secret keys & secret strings,
+    and Flash/NucBox offload never initiates network I/O on private apps or secret payloads."""
+    secret = f"sk-{secret_body}"
+    clean = hr.sanitize_telemetry_payload({
+        forbidden_key: "PRIVATE_SPOKEN_WORDS",
+        "safe_metric": 0.95,
+        "sneaky_secret": secret,
+    })
+    assert forbidden_key not in clean
+    assert "sneaky_secret" not in clean
+    assert clean.get("safe_metric") == 0.95
+    with mock.patch("urllib.request.OpenerDirector.open") as m_open:
+        with mock.patch.dict(os.environ, {"BLURT_FLASH_OFFLOAD": "1", "BLURT_NUCBOX_OFFLOAD": "1"}):
+            assert offload.ctx_terms_cached_or_warm(app, "normal", ["a", "b", "c", "d"], limit=2) is None
+            assert offload.flash_rerank(secret, ["a", "b"]) is None
+            assert offload.nucbox_classify_item(secret) is None
+        m_open.assert_not_called()

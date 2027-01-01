@@ -32,7 +32,7 @@ DEFAULT_TS_BASE = "http://100.94.112.1:18090"
 
 _DIRECT_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 _HEALTH_LOCK = threading.Lock()
-_HEALTH_CACHE: dict[str, Any] = {"base": None, "ok": False, "ts": 0.0}
+_HEALTH_CACHE: dict[str, Any] = {"base": None, "ok": False, "ts": 0.0, "silicon_pool": None, "ane_vision": None, "rss_mb": None}
 _OK_TTL_S = 15.0
 _FAIL_TTL_S = 20.0
 
@@ -77,21 +77,29 @@ def _candidate_bases(route_endpoint: str | None = None) -> list[str]:
     return out
 
 
-def _probe_base(base: str, timeout: float) -> bool:
+def _probe_base(base: str, timeout: float) -> dict[str, Any] | None:
     try:
         req = urllib.request.Request(f"{base.rstrip('/')}/health", method="GET")
         with _DIRECT_OPENER.open(req, timeout=timeout) as resp:
             if resp.status != 200:
-                return False
+                return None
             data = json.loads(resp.read().decode("utf-8", errors="replace"))
-            return bool(isinstance(data, dict) and data.get("ok") and data.get("loaded", True))
+            if isinstance(data, dict) and data.get("ok") and data.get("loaded", True):
+                return data
+            return None
     except (OSError, ValueError, urllib.error.URLError):
-        return False
+        return None
 
 
 def reset_cache() -> None:
     with _HEALTH_LOCK:
-        _HEALTH_CACHE.update(base=None, ok=False, ts=0.0)
+        _HEALTH_CACHE.update(base=None, ok=False, ts=0.0, silicon_pool=None, ane_vision=None, rss_mb=None)
+
+
+def health_snapshot() -> dict[str, Any]:
+    """Return latest cached M4a health + Silicon Pool budget snapshot."""
+    with _HEALTH_LOCK:
+        return dict(_HEALTH_CACHE)
 
 
 def resolve_healthy_base(
@@ -111,19 +119,27 @@ def resolve_healthy_base(
 
     for idx, base in enumerate(_candidate_bases(route_endpoint)):
         t = lan_timeout if idx == 0 else ts_timeout
-        if _probe_base(base, timeout=t):
+        info = _probe_base(base, timeout=t)
+        if info is not None:
             with _HEALTH_LOCK:
-                _HEALTH_CACHE.update(base=base, ok=True, ts=time.monotonic())
+                _HEALTH_CACHE.update(
+                    base=base,
+                    ok=True,
+                    ts=time.monotonic(),
+                    silicon_pool=info.get("silicon_pool") if isinstance(info.get("silicon_pool"), dict) else None,
+                    ane_vision=info.get("ane_vision") if isinstance(info.get("ane_vision"), dict) else None,
+                    rss_mb=info.get("rss_mb"),
+                )
             return base
 
     with _HEALTH_LOCK:
-        _HEALTH_CACHE.update(base=None, ok=False, ts=time.monotonic())
+        _HEALTH_CACHE.update(base=None, ok=False, ts=time.monotonic(), silicon_pool=None, ane_vision=None, rss_mb=None)
     return None
 
 
 def _mark_unhealthy() -> None:
     with _HEALTH_LOCK:
-        _HEALTH_CACHE.update(base=None, ok=False, ts=time.monotonic())
+        _HEALTH_CACHE.update(base=None, ok=False, ts=time.monotonic(), silicon_pool=None, ane_vision=None, rss_mb=None)
 
 
 def _estimated_audio_sec(wav_path: str | Path) -> float:
@@ -144,14 +160,20 @@ def _hotword_limit_for_wav(wav_path: str | Path, default_limit: int = 12) -> int
 
 
 def _format_hotwords(vocab: Any, prior: str = "", hint: str = "", app: str = "", limit: int = 12) -> str:
-    """Select compact ontology-ranked hotwords for M4a Fun-ASR-Nano track."""
+    """Select compact ontology-ranked hotwords for M4a Fun-ASR-Nano track.
+
+    When `hint` / `app` are present and > `limit` candidates exist, reads Flash's 512 MB RAM semantic
+    cache (`blurt:ctx_terms`, <= 50 ms budget) and warms `/v1/rerank` asynchronously in the background
+    so repeated dictations in the same app/window receive cross-encoder reranked hotwords at 0 ms cost.
+    """
     if limit <= 0:
         return ""
+    pool_limit = max(limit * 3, 24)
     terms: list[str] = []
     if vocab is True:
         try:
             import dictation_vocab
-            ranked = dictation_vocab.ranked(dictation_vocab.load(), raw=prior or "", context=hint or "", limit=limit, app=app or "")
+            ranked = dictation_vocab.ranked(dictation_vocab.load(), raw=prior or "", context=hint or "", limit=pool_limit, app=app or "")
             terms = [t["term"] for t in ranked if t.get("term")]
         except Exception:
             terms = []
@@ -159,14 +181,22 @@ def _format_hotwords(vocab: Any, prior: str = "", hint: str = "", app: str = "",
         try:
             import dictation_vocab
             norm = dictation_vocab.normalize(vocab)
-            ranked = dictation_vocab.ranked(norm, raw=prior or "", context=hint or "", limit=limit, app=app or "")
+            ranked = dictation_vocab.ranked(norm, raw=prior or "", context=hint or "", limit=pool_limit, app=app or "")
             terms = [t["term"] for t in ranked if t.get("term")]
         except Exception:
             terms = [
                 str(x.get("term") if isinstance(x, dict) else x).strip()
-                for x in vocab[:limit]
+                for x in vocab[:pool_limit]
                 if str(x.get("term") if isinstance(x, dict) else x).strip()
             ]
+    if len(terms) > limit and (app or hint):
+        try:
+            import homelab_offload
+            cached = homelab_offload.ctx_terms_cached_or_warm(app or "", hint or prior or "", terms, limit=limit)
+            if cached:
+                return "\n".join(cached[:limit])
+        except Exception:
+            pass
     return "\n".join(terms[:limit])
 
 
@@ -336,6 +366,37 @@ def try_stage1(
         node=str(res.get("node") or "m4a"),
         total_ms=int(res.get("total_ms") or res.get("client_ms") or 0),
     )
+
+    # Async best-effort L0_realtime telemetry push to N100 (0 ms hot-path overhead, zero transcript text)
+    try:
+        import homelab_route
+        sp = health_snapshot().get("silicon_pool") or {}
+        stage_summary = (
+            f"Stage1 早停命中 (sim={sim:.2f}, 0B上云)"
+            if m4a_consensus
+            else f"Stage1 升级复听 (sim={sim:.2f}, latin={int(latin_diff)}, num={int(numeric_diff)}, burst={int(local_burst)})"
+        )
+        homelab_route.emit_workqueue_event_async(
+            lane="L0_realtime",
+            app="blurt",
+            kind="dictation.cascade",
+            node_id=str(res.get("node") or "m4a"),
+            backend="m4a-asr-dual",
+            latency_ms=float(res.get("total_ms") or res.get("client_ms") or 0.0),
+            ok=True,
+            summary=stage_summary,
+            payload={
+                "stageExit": 1 if m4a_consensus else 2,
+                "sim": round(sim, 3),
+                "latinDiff": bool(latin_diff),
+                "numericDiff": bool(numeric_diff),
+                "localBurst": bool(local_burst),
+                "audioSec": round(float(res.get("audio_sec") or 0.0), 2),
+                "m4aColdBudgetMb": sp.get("coldBudgetMb"),
+            },
+        )
+    except Exception:
+        pass
 
     out: dict[str, Any] = {
         "ok": True,

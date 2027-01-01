@@ -177,9 +177,19 @@ def _filter_proper_nouns_local_llm(
     batch_size: int = 120,
     timeout: float = 20.0,
 ) -> list[str]:
-    """Use localhost oMLX to select ONLY genuine proper nouns/niche technical terms; fail-closed if offline."""
+    """Select ONLY genuine proper nouns/niche technical terms; uses high-precision localhost oMLX by default
+    (or NucBox :18125 when BLURT_IME_USE_NUCBOX=1 or oMLX is unreachable) to keep vocabulary.json clean."""
     if not candidates:
         return []
+    use_nucbox_first = (os.environ.get("BLURT_IME_USE_NUCBOX") or "").strip().lower() in ("1", "true", "yes")
+    if use_nucbox_first and llm_url == DEFAULT_LOCAL_LLM_URL:
+        try:
+            import homelab_offload
+            offloaded = homelab_offload.nucbox_classify_proper_nouns(candidates, timeout=min(timeout, 15.0))
+            if offloaded is not None:
+                return offloaded
+        except Exception:
+            pass
     allowed_set = set(candidates)
     selected: list[str] = []
     seen: set[str] = set()
