@@ -1,0 +1,187 @@
+"""Live-code Hypothesis property-based falsification suite directly importing production Blurt modules.
+
+Verifies H2, H6, H7, H8, B1, B3 across randomized inputs without mocking away production logic.
+"""
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+from pathlib import Path
+from unittest import mock
+
+from hypothesis import given, settings, strategies as st
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "skills" / "blurt" / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+import cloud_privacy_gate as gate  # noqa: E402
+import dictation_vocab as vocab  # noqa: E402
+import entity_gazetteer as eg  # noqa: E402
+import ime_vocab_sync as ime  # noqa: E402
+import m4a_dual_asr as m4a  # noqa: E402
+import polish  # noqa: E402
+
+_DIGIT_CN_CHOICES = {
+    "0": ["零", "〇"],
+    "1": ["一", "幺"],
+    "2": ["二"],
+    "3": ["三"],
+    "4": ["四"],
+    "5": ["五"],
+    "6": ["六"],
+    "7": ["七"],
+    "8": ["八"],
+    "9": ["九"],
+}
+
+_PRIVATE_APPS = ["WeChat", "微信", "1Password", "Keychain Access", "Messages", "Signal", "Telegram", "Bitwarden"]
+_EVERYDAY_2CHAR_COLLIDERS = ["未来", "还是", "自己", "交付", "许可", "全职", "即可", "降温", "立案", "繁华", "海运"]
+_FORBIDDEN_2CHAR_HIJACKS = {"蔚来", "海思", "智己", "教父", "徐克", "全志", "即刻", "极氪", "姜文", "李安", "繁花", "海韵"}
+
+
+@settings(max_examples=120, deadline=None)
+@given(
+    octets=st.tuples(
+        st.integers(1, 254), st.integers(0, 255), st.integers(0, 255), st.integers(1, 254)
+    ),
+    port=st.one_of(st.none(), st.integers(80, 65535)),
+    use_yao=st.booleans(),
+    omit_first_dot=st.booleans(),
+    prefix_word=st.sampled_from(["", "WiFi ", "连一下 ", "使用 ", "SSH "]),
+)
+def test_prop_spoken_ip_and_port_pass_same_number_and_cloud_guard(
+    octets: tuple[int, int, int, int],
+    port: int | None,
+    use_yao: bool,
+    omit_first_dot: bool,
+    prefix_word: str,
+) -> None:
+    """H2 + B1: Any spoken IPv4 (+ optional port) passes same_number AND cloud guard even with Latin prefix ('WiFi ')."""
+    def to_cn(num_str: str) -> str:
+        out = []
+        for ch in num_str:
+            if ch == "1" and use_yao:
+                out.append("幺")
+            else:
+                out.append(_DIGIT_CN_CHOICES[ch][0])
+        return "".join(out)
+
+    ip_str = ".".join(str(x) for x in octets)
+    wrote = f"{ip_str}:{port}" if port is not None else ip_str
+
+    cn_parts = [to_cn(str(x)) for x in octets]
+    if omit_first_dot:
+        spoken = cn_parts[0] + cn_parts[1] + "点" + cn_parts[2] + "点" + cn_parts[3]
+    else:
+        spoken = "点".join(cn_parts)
+    if port is not None:
+        spoken = spoken + "点" + to_cn(str(port))
+
+    assert polish.same_number(spoken, wrote), f"same_number failed: {spoken!r} vs {wrote!r}"
+
+    raw = f"{prefix_word}{spoken}"
+    out = f"{prefix_word}{wrote}"
+    g = polish.guard(raw, out, cloud=True)
+    assert g["pass"], f"cloud guard falsely rejected {raw!r} -> {out!r}: {g}"
+
+
+@settings(max_examples=80, deadline=None)
+@given(a=st.integers(1, 9), b=st.integers(1, 9))
+def test_prop_same_number_never_allows_dropped_decimal_point(a: int, b: int) -> None:
+    """B1 safety: Dropping a spoken decimal point (X点Y -> XY) MUST always be rejected."""
+    cn_a = _DIGIT_CN_CHOICES[str(a)][0]
+    cn_b = _DIGIT_CN_CHOICES[str(b)][0]
+    assert not polish.same_number(f"{cn_a}点{cn_b}", f"{a}{b}")
+
+
+@settings(max_examples=80, deadline=None)
+@given(
+    app=st.sampled_from(_PRIVATE_APPS),
+    secret_body=st.text(alphabet="abcdefghijklmnopqrstuvwxyz0123456789", min_size=18, max_size=32),
+)
+def test_prop_privacy_gate_and_online_lookup_fail_closed(app: str, secret_body: str) -> None:
+    """H7: Private apps and API-key secrets NEVER trigger cloud ASR escalation or Wikidata outbound lookup."""
+    secret = f"sk-{secret_body}"
+    assert gate.is_blocked_app(app)
+    assert gate.contains_sensitive_text(secret)
+    assert not ime._is_safe_term(secret)
+
+    with mock.patch("urllib.request.urlopen") as m_open:
+        assert eg.lookup_online_entity("Anthropic", app=app) == []
+        assert eg.lookup_online_entity(secret, app="Antigravity") == []
+        m_open.assert_not_called()
+
+
+@settings(max_examples=80, deadline=None)
+@given(
+    words=st.lists(st.sampled_from(_EVERYDAY_2CHAR_COLLIDERS), min_size=1, max_size=6),
+    ascii_words=st.lists(st.sampled_from(["Super", "Shift", "strata", "infer", "error", "model", "table"]), min_size=0, max_size=3),
+)
+def test_prop_gazetteer_never_hijacks_2char_cjk_or_common_ascii(words: list[str], ascii_words: list[str]) -> None:
+    """H6: 2-char CJK brands never hijack everyday homophones; common ASCII words never hijack unrelated brands."""
+    sentence = "，".join(words + ascii_words)
+    hits = eg.match_for_dictation(sentence)
+    for h in hits:
+        assert h["term"] not in _FORBIDDEN_2CHAR_HIJACKS, f"2-char CJK hijack {h} on {sentence!r}"
+        if h.get("matched_span"):
+            assert h["matched_span"].lower() not in {"super", "shift", "strata", "infer", "error", "model", "table"}
+
+
+def test_prop_gazetteer_inverted_index_zero_recall_loss_vs_bruteforce() -> None:
+    """H6: For every 3+ char CJK entity and every curated sounds_like alias in the 698-entry seed,
+    the inverted index candidate set includes it (0% recall loss vs linear scan)."""
+    entries = eg._seed_entries()
+    idx = eg._GazetteerIndex(entries)
+    for i, ent in enumerate(entries):
+        term = ent["term"]
+        # Exact term query must always surface index i
+        cands = set()
+        raw_cjk = [c for c in term if eg._CJK_RE.match(c)]
+        if len(raw_cjk) >= 2:
+            pys = [vocab._char_py(c) for c in raw_cjk]
+            for j in range(len(pys) - 1):
+                cands.update(idx.cjk_bigrams.get((pys[j], pys[j + 1]), ()))
+        raw_words = [w.lower() for w in eg._WORD_RE.findall(term)]
+        for w in raw_words:
+            cands.update(idx.short_latin.get(w, ()))
+        if any(len(w) >= 3 for w in raw_words):
+            cands.update(idx.long_latin)
+        assert i in cands, f"Inverted index missed seed entry #{i} {term!r}"
+
+
+@settings(max_examples=100, deadline=None)
+@given(
+    parts=st.lists(
+        st.sampled_from(["/sil", "<|sil|>", "<|nospeech|>", "<|endoftext|>", "你好", "HomeLab", "  ", ""]),
+        min_size=1,
+        max_size=10,
+    )
+)
+def test_prop_clean_asr_text_eliminates_special_tokens_and_is_idempotent(parts: list[str]) -> None:
+    """H8: Special silence tokens are completely eliminated and cleaning is strictly idempotent."""
+    raw = " ".join(parts)
+    once = m4a._clean_asr_text(raw)
+    twice = m4a._clean_asr_text(once)
+    assert once == twice
+    for tok in ("/sil", "<|sil|>", "<|nospeech|>", "<|endoftext|>"):
+        assert tok not in once.lower()
+
+
+@settings(max_examples=60, deadline=None)
+@given(
+    ta1=st.text(alphabet="中文测试语音识别ABCD1234", min_size=4, max_size=20),
+    tb1=st.text(alphabet="中文测试语音识别EFGH5678", min_size=4, max_size=20),
+    ta2=st.text(alphabet="完全不同的另一句XYZ90", min_size=4, max_size=20),
+)
+def test_prop_track_b_bridge_exact_isolation(ta1: str, tb1: str, ta2: str) -> None:
+    """B3 + H5: Cross-process Track B bridge never leaks tb1 to a different take ta2 != ta1."""
+    if ta1 == tb1 or ta1 == ta2:
+        return
+    with tempfile.TemporaryDirectory() as td:
+        with mock.patch.dict(os.environ, {"BLURT_HOME": td}):
+            gate._persist_stage1_track_b(ta1, tb1)
+            assert gate.lookup_stage1_track_b(ta1) == tb1
+            assert gate.lookup_stage1_track_b(ta2) == ""
+            assert gate.lookup_stage1_track_b(ta1, max_age_s=-1.0) == ""

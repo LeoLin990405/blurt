@@ -236,14 +236,25 @@ def _cloud_verdict(core_u: list[str], out_u: list[str], n_raw: int, n_core: int,
                    raw: str, out: str, out_for_units: str, allowed: set[str], mode: str) -> str | None:
     """guard(cloud=True): only what is plainly not the dictation any more."""
     cjk = re.compile(rf"[{_CJK}]")
-    # Exclude ASCII digits when measuring CJK vs Latin script share so converting long spoken Chinese
-    # numeral sequences (e.g. 幺九二点幺六八... → 192.168.101.191:8080) never falsely trips script_swap,
-    # while true translations (including 一二三 → one two three) are still caught.
+    # Exclude ASCII digits when measuring CJK vs Latin script share AND require at least one novel
+    # target-script token before declaring script_swap (Z3 + Hypothesis counterexample: converting
+    # "WiFi 幺九二..." -> "WiFi 192.168..." introduces 0 novel Latin words and must NOT trip script_swap,
+    # while true CJK <-> Latin translation always introduces novel target-script words).
     non_digit = lambda us: [u for u in us if not u.isdigit()]  # noqa: E731
     share = lambda us: sum(1 for u in us if cjk.match(u)) / max(1, len(us))  # noqa: E731
     core_nd, out_nd = non_digit(core_u), non_digit(out_u)
-    if core_nd and out_nd and abs(share(core_nd) - share(out_nd)) > CLOUD_SCRIPT_SHIFT:
-        return "script_swap"
+    if core_nd and out_nd:
+        delta = share(core_nd) - share(out_nd)
+        if delta > CLOUD_SCRIPT_SHIFT:
+            core_lat = {u for u in core_nd if not cjk.match(u)}
+            out_lat = {u for u in out_nd if not cjk.match(u)}
+            if out_lat - core_lat:
+                return "script_swap"
+        elif -delta > CLOUD_SCRIPT_SHIFT:
+            core_cjk = {u for u in core_nd if cjk.match(u)}
+            out_cjk = {u for u in out_nd if cjk.match(u)}
+            if out_cjk - core_cjk:
+                return "script_swap"
     flat, ratio = STRUCT_SHRINK
     numbered = STRUCT_ITEM * list_lines(out) if mode == "structured" else 0
     if n_core - n_out > max(flat, ratio * n_core) + numbered:

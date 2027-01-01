@@ -1,0 +1,158 @@
+{
+  "timestamp": "2027-01-01T17:23:15.392300+00:00",
+  "project": "blurt",
+  "domain": "voice-dictation-pipeline",
+  "verify_dir": "/Users/leo/.gemini/antigravity/scratch/blurt/verify",
+  "verdict": "pass",
+  "total_duration_ms": 2552.9,
+  "checks": [
+    {
+      "cmd": [
+        "/Users/leo/.gemini/antigravity/scratch/verify-lab/.venv/bin/python",
+        "/Users/leo/.gemini/antigravity/scratch/blurt/verify/verify_dictation_bounds.py",
+        "--mode",
+        "v2"
+      ],
+      "cwd": "/Users/leo/.gemini/antigravity/scratch/blurt/verify",
+      "exit_code": 0,
+      "duration_ms": 61.0,
+      "stdout_head": "{\n  \"mode\": \"v2\",\n  \"ok\": true,\n  \"results\": [\n    {\n      \"name\": \"H1_dictation_hurry_v2\",\n      \"verdict\": \"PROVED_UNSAT\",\n      \"ok\": true",
+      "stderr_head": "",
+      "stdout_tail": "      \"subchecks\": [\n        {\n          \"name\": \"H2a_no_false_script_swap_on_digits_v2\",\n          \"verdict\": \"PROVED_UNSAT\",\n          \"ok\": true\n        },\n        {\n          \"name\": \"H2b_always_catch_cjk_to_latin_translation_v2\",\n          \"verdict\": \"PROVED_UNSAT\",\n          \"ok\": true\n        }\n      ]\n    },\n    {\n      \"name\": \"H3_funasr_kv_512_bound_v2\",\n      \"verdict\": \"PROVED_UNSAT\",\n      \"ok\": true\n    },\n    {\n      \"name\": \"H4_m4a_timeout_bound_v2\",\n      \"verdict\": \"PROVED_UNSAT\",\n      \"ok\": true\n    }\n  ]\n}",
+      "stderr_tail": "",
+      "status": "pass",
+      "tool": "z3",
+      "target": "verify_dictation_bounds.py",
+      "expected_fail": false,
+      "passed": true
+    },
+    {
+      "cmd": [
+        "/Users/leo/.gemini/antigravity/scratch/verify-lab/.venv/bin/python",
+        "-m",
+        "pytest",
+        "-q",
+        "/Users/leo/.gemini/antigravity/scratch/blurt/verify/test_props_blurt_invariants.py"
+      ],
+      "cwd": "/Users/leo/.gemini/antigravity/scratch/blurt/verify",
+      "exit_code": 0,
+      "duration_ms": 712.2,
+      "stdout_head": ".......                                                                  [100%]\n7 passed in 0.58s",
+      "stderr_head": "",
+      "stdout_tail": ".......                                                                  [100%]\n7 passed in 0.58s",
+      "stderr_tail": "",
+      "status": "pass",
+      "tool": "hypothesis",
+      "target": "test_props_blurt_invariants.py",
+      "expected_fail": false,
+      "passed": true
+    },
+    {
+      "cmd": [
+        "quint",
+        "typecheck",
+        "dictation_cascade_v1.qnt"
+      ],
+      "cwd": "/Users/leo/.gemini/antigravity/scratch/blurt/verify",
+      "exit_code": 0,
+      "duration_ms": 327.7,
+      "stdout_head": "",
+      "stderr_head": "",
+      "stdout_tail": "",
+      "stderr_tail": "",
+      "status": "pass",
+      "tool": "quint:typecheck",
+      "target": "dictation_cascade_v1.qnt",
+      "expected_fail": false,
+      "passed": true
+    },
+    {
+      "cmd": [
+        "quint",
+        "run",
+        "dictation_cascade_v1.qnt",
+        "--invariant=invAll",
+        "--max-samples=500",
+        "--max-steps=25",
+        "--verbosity=1"
+      ],
+      "cwd": "/Users/leo/.gemini/antigravity/scratch/blurt/verify",
+      "exit_code": 1,
+      "duration_ms": 340.8,
+      "stdout_head": "[violation] Found an issue (15ms at 2200 traces/second).\n  ❌ invAll\nUse --seed=0x8400c25721677792 --backend=rust to reproduce.",
+      "stderr_head": "error: Invariant violated",
+      "stdout_tail": "[violation] Found an issue (15ms at 2200 traces/second).\n  ❌ invAll\nUse --seed=0x8400c25721677792 --backend=rust to reproduce.",
+      "stderr_tail": "error: Invariant violated",
+      "status": "pass_witness",
+      "tool": "quint:invAll",
+      "target": "dictation_cascade_v1.qnt",
+      "expected_fail": true,
+      "passed": true
+    },
+    {
+      "cmd": [
+        "quint",
+        "typecheck",
+        "dictation_cascade_v2.qnt"
+      ],
+      "cwd": "/Users/leo/.gemini/antigravity/scratch/blurt/verify",
+      "exit_code": 0,
+      "duration_ms": 352.2,
+      "stdout_head": "",
+      "stderr_head": "",
+      "stdout_tail": "",
+      "stderr_tail": "",
+      "status": "pass",
+      "tool": "quint:typecheck",
+      "target": "dictation_cascade_v2.qnt",
+      "expected_fail": false,
+      "passed": true
+    },
+    {
+      "cmd": [
+        "quint",
+        "run",
+        "dictation_cascade_v2.qnt",
+        "--invariant=invAll",
+        "--max-samples=500",
+        "--max-steps=25",
+        "--verbosity=1"
+      ],
+      "cwd": "/Users/leo/.gemini/antigravity/scratch/blurt/verify",
+      "exit_code": 0,
+      "duration_ms": 383.9,
+      "stdout_head": "[ok] No violation found (26ms at 19231 traces/second).\nUse --seed=0x246845a999103855 --backend=rust to reproduce.",
+      "stderr_head": "",
+      "stdout_tail": "[ok] No violation found (26ms at 19231 traces/second).\nUse --seed=0x246845a999103855 --backend=rust to reproduce.",
+      "stderr_tail": "",
+      "status": "pass",
+      "tool": "quint:invAll",
+      "target": "dictation_cascade_v2.qnt",
+      "expected_fail": false,
+      "passed": true
+    },
+    {
+      "cmd": [
+        "quint",
+        "run",
+        "dictation_cascade_v2.qnt",
+        "--invariant=witnessNeverReachesDone",
+        "--max-samples=500",
+        "--max-steps=25",
+        "--verbosity=1"
+      ],
+      "cwd": "/Users/leo/.gemini/antigravity/scratch/blurt/verify",
+      "exit_code": 1,
+      "duration_ms": 375.1,
+      "stdout_head": "[violation] Found an issue (15ms at 1200 traces/second).\n  ❌ witnessNeverReachesDone\nUse --seed=0xa98c2520b3bf86e2 --backend=rust to reproduce.",
+      "stderr_head": "error: Invariant violated",
+      "stdout_tail": "[violation] Found an issue (15ms at 1200 traces/second).\n  ❌ witnessNeverReachesDone\nUse --seed=0xa98c2520b3bf86e2 --backend=rust to reproduce.",
+      "stderr_tail": "error: Invariant violated",
+      "status": "pass_witness",
+      "tool": "quint:witnessNeverReachesDone",
+      "target": "dictation_cascade_v2.qnt",
+      "expected_fail": true,
+      "passed": true
+    }
+  ]
+}

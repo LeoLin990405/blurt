@@ -1,0 +1,19 @@
+{
+  "project": "blurt",
+  "domain": "voice-dictation-pipeline",
+  "quint_samples": 500,
+  "quint_steps": 25,
+  "expect_fail": [
+    "dictation_cascade_v1.qnt"
+  ],
+  "quint_invariants": {
+    "dictation_cascade_v1.qnt": ["invAll"],
+    "dictation_cascade_v2.qnt": ["invAll"]
+  },
+  "expect_fail_invariants": {
+    "dictation_cascade_v2.qnt": ["witnessNeverReachesDone"]
+  },
+  "script_args": {
+    "verify_dictation_bounds.py": ["--mode", "v2"]
+  }
+}

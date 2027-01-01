@@ -199,8 +199,11 @@ class TestM4aFourStageCascade(unittest.TestCase):
         self.assertTrue(polish.guard(raw, out, cloud=True)["pass"])
         self.assertTrue(polish.guard("帮我连一下幺九二点幺六八点幺零幺点幺九幺端口八零八零", "帮我连一下 192.168.101.191 端口 8080", cloud=True)["pass"])
         self.assertTrue(polish.guard("幺九二点幺六八点幺零幺点幺九幺", "192.168.101.191", cloud=True)["pass"])
+        # Z3 + Hypothesis CEGIS counterexample: spoken IP next to an existing Latin token ("WiFi") with 0 novel Latin words
+        self.assertTrue(polish.guard("WiFi 幺九二幺六八幺零幺点幺九幺点八零八零", "WiFi 192.168.101.191:8080", cloud=True)["pass"])
         # 4. real translation MUST still be rejected as script_swap
         self.assertEqual(polish.guard("一二三", "one two three", cloud=True)["reason"], "script_swap")
+        self.assertEqual(polish.guard("test 123", "测试 123", cloud=True)["reason"], "script_swap")
         self.assertEqual(polish.guard("帮我连一下 192.168.101.191", "Help me connect to 192.168.101.191", cloud=True)["reason"], "script_swap")
 
     def test_serve_loading_wraps_m4a_stage1_in_transcribe(self) -> None:
