@@ -5547,6 +5547,342 @@
         "小白纳斯"
       ],
       "source": "seed"
+    },
+    {
+      "term": "黎曼猜想",
+      "category": "science_math",
+      "sounds_like": [
+        "里面猜想",
+        "大里面猜想",
+        "里曼猜想",
+        "黎满猜想",
+        "大黎吗猜想"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "哥德巴赫猜想",
+      "category": "science_math",
+      "sounds_like": [
+        "哥德巴赫",
+        "歌德巴赫猜想"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "费马大定理",
+      "category": "science_math",
+      "sounds_like": [
+        "费马定理",
+        "费玛大定理"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "庞加莱猜想",
+      "category": "science_math",
+      "sounds_like": [
+        "庞加莱",
+        "庞佳莱猜想"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "哥德尔不完备定理",
+      "category": "science_math",
+      "sounds_like": [
+        "哥德尔",
+        "歌德尔"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "停机问题",
+      "category": "science_math",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "图灵机",
+      "category": "science_math",
+      "sounds_like": [
+        "图灵"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "冯·诺依曼",
+      "category": "science_math",
+      "sounds_like": [
+        "冯诺依曼",
+        "诺依曼"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "克劳德·香农",
+      "category": "science_math",
+      "sounds_like": [
+        "香农"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "艾伦·图灵",
+      "category": "science_math",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "迪杰斯特拉",
+      "category": "science_math",
+      "sounds_like": [
+        "Dijkstra"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "拉马努金",
+      "category": "science_math",
+      "sounds_like": [
+        "拉马努詹"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "陶哲轩",
+      "category": "science_math",
+      "sounds_like": [
+        "陶泽轩"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "佩雷尔曼",
+      "category": "science_math",
+      "sounds_like": [
+        "佩雷曼"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "安德鲁·怀尔斯",
+      "category": "science_math",
+      "sounds_like": [
+        "怀尔斯"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "张益唐",
+      "category": "science_math",
+      "sounds_like": [
+        "张艺堂"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "丘成桐",
+      "category": "science_math",
+      "sounds_like": [
+        "邱成桐"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "傅里叶变换",
+      "category": "science_math",
+      "sounds_like": [
+        "傅里叶",
+        "富里叶"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "拉普拉斯变换",
+      "category": "science_math",
+      "sounds_like": [
+        "拉普拉斯"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "泰勒展开",
+      "category": "science_math",
+      "sounds_like": [
+        "泰勒级数"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "马尔可夫链",
+      "category": "science_math",
+      "sounds_like": [
+        "马尔科夫链",
+        "马尔可夫"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "蒙特卡洛",
+      "category": "science_math",
+      "sounds_like": [
+        "蒙特卡罗"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "贝叶斯定理",
+      "category": "science_math",
+      "sounds_like": [
+        "贝叶斯"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "纳什均衡",
+      "category": "science_math",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "香农熵",
+      "category": "science_math",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "欧拉公式",
+      "category": "science_math",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "高斯分布",
+      "category": "science_math",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "薛定谔",
+      "category": "science_math",
+      "sounds_like": [
+        "薛定鄂"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "海森堡",
+      "category": "science_math",
+      "sounds_like": [
+        "海森伯"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "麦克斯韦",
+      "category": "science_math",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "理查德·费曼",
+      "category": "science_math",
+      "sounds_like": [
+        "费曼"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "霍尔效应",
+      "category": "science_math",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "拜占庭容错",
+      "category": "science_math",
+      "sounds_like": [
+        "BFT"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Raft",
+      "category": "science_math",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "Paxos",
+      "category": "science_math",
+      "sounds_like": [
+        "帕克索斯"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Lean 4",
+      "category": "science_math",
+      "sounds_like": [
+        "林四"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Isabelle",
+      "category": "science_math",
+      "sounds_like": [
+        "伊莎贝尔"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "TLA+",
+      "category": "science_math",
+      "sounds_like": [
+        "tla plus",
+        "TLA加"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Quint",
+      "category": "science_math",
+      "sounds_like": [
+        "昆特"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Z3",
+      "category": "science_math",
+      "sounds_like": [
+        "z 3"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Hypothesis",
+      "category": "science_math",
+      "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "SymPy",
+      "category": "science_math",
+      "sounds_like": [
+        "sym py"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Transformer",
+      "category": "science_math",
+      "sounds_like": [
+        "变形金刚架构"
+      ],
+      "source": "seed"
     }
   ]
 }

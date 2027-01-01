@@ -240,7 +240,7 @@ def record_stage1_dual(
                 "model": f"{node}-dual-consensus",
             }
             rec["done"].set()
-    if track_b and not consensus:
+    if track_b:
         _persist_stage1_track_b(track_a or best_text, track_b)
 
 

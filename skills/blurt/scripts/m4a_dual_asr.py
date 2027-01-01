@@ -203,11 +203,11 @@ def transcribe_dual(
     return data
 
 
-_SILENCE_TOKEN_RE = re.compile(r"(?i)(?:^|\s)(?:/sil|<\|?sil\|?>|<\|?nospeech\|?>|<\|?endoftext\|?>)(?=\s|$)")
+_SILENCE_TOKEN_RE = re.compile(r"(?i)(?:(?<![A-Za-z0-9_])/sil(?![A-Za-z0-9_])|<\|?sil\|?>|<\|?nospeech\|?>|<\|?endoftext\|?>)")
 
 
 def _clean_asr_text(text: str) -> str:
-    s = _SILENCE_TOKEN_RE.sub(" ", text or "")
+    s = _SILENCE_TOKEN_RE.sub("", text or "")
     return re.sub(r"\s+", " ", s).strip()
 
 

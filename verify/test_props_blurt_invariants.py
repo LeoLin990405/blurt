@@ -154,7 +154,7 @@ def test_prop_gazetteer_inverted_index_zero_recall_loss_vs_bruteforce() -> None:
 @settings(max_examples=100, deadline=None)
 @given(
     parts=st.lists(
-        st.sampled_from(["/sil", "<|sil|>", "<|nospeech|>", "<|endoftext|>", "你好", "HomeLab", "  ", ""]),
+        st.sampled_from(["/sil", "东西。/sil", "你好/sil", "<|sil|>", "<|nospeech|>", "<|endoftext|>", "你好", "HomeLab", "  ", ""]),
         min_size=1,
         max_size=10,
     )
