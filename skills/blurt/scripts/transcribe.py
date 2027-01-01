@@ -4139,6 +4139,19 @@ def bias(backend, vocab, prior: str | None = None, hint: str | None = None, app:
         return False
     use = request_words(backend, vocab, prior, hint, app=app)
     limit = word_limit(backend, prior)
+    if prior:
+        try:
+            import entity_gazetteer as _eg
+            seen_u = {t["term"].lower() for t in use if t.get("term")}
+            for ent in _eg.match_for_dictation(prior, hint or "", existing_terms=list(seen_u), limit=6):
+                et = str(ent.get("term") or "").strip()
+                if et and et.lower() not in seen_u:
+                    seen_u.add(et.lower())
+                    use.append({"term": et, "sounds_like": list(ent.get("sounds_like") or []), "source": "gazetteer", "hits": 0})
+            if limit > 0:
+                use = use[:limit]
+        except Exception:
+            pass
     if use and getattr(backend, "sticky_vocab", False):
         backend.words = use
     # the app's name goes first — not to a model whose words are built into it (FunAsrOnnx: a new word list is a new

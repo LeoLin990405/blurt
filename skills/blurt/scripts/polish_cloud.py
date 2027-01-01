@@ -93,14 +93,16 @@ NEAR_CHARS = 300
 SECOND_NOTE = ("\n\nThe message may also have \"Also heard:\" (and optionally \"Cloud heard:\") — what other speech "
                "recognizers typed for the same audio. Treat \"Dictation:\" as the stronger primary recognizer (especially "
                "for Chinese). Only adopt a reading from \"Also heard:\" when \"Dictation:\" clearly garbled a word, broke "
-               "grammar/meaning, or missed a proper/English term; NEVER overwrite a natural, grammatical Chinese phrase "
-               "or plausible Chinese person name in \"Dictation:\" (e.g. 很高阶, 李昌龙) with a weirder or lower-quality "
-               "reading from \"Also heard:\" (e.g. 很高精力, 理常能). When \"Dual-ASR differences\" / \"Tri-ASR differences\" "
-               "or \"Dual-ASR check\" is shown, treat agreed words as a strong baseline — still fix a word even if all "
-               "recognizers agreed on it when preceding/following context clearly shows a shared homophone or accent "
-               "error (e.g. n/l merger 脑子↔老子) — and focus arbitration on the listed spans (especially 2/3 majority "
-               "matches). Base the text on \"Dictation:\"; take nothing from the extra transcripts that wasn't said "
-               "there too.")
+               "grammar/meaning, or missed a proper/English term; NEVER overwrite a natural, grammatical Chinese phrase, "
+               "function word (e.g. 这个是 → 这个时), or plausible Chinese person name in \"Dictation:\" (e.g. 很高阶, 李昌龙) "
+               "with a weirder or ungrammatical reading from \"Also heard:\" (e.g. 很高精力, 理常能, 这个时). When \"Dual-ASR "
+               "differences\" / \"Tri-ASR differences\" or \"Dual-ASR check\" is shown, do NOT treat it as a closed "
+               "choice between two misheard ASR spans: if BOTH recognizers misheard a proper noun that phonetically "
+               "matches an entry in \"Words:\" or \"Entity hints:\" (e.g. \"节约新城\" / \"接入形成\" → 阶跃星辰), replace the "
+               "garbled span with the canonical proper noun from \"Words:\" / \"Entity hints:\". Also fix a word even if "
+               "all recognizers agreed on it when preceding/following context clearly shows a shared homophone or accent "
+               "error (e.g. n/l merger 脑子↔老子). Base the text on \"Dictation:\"; take nothing from the extra transcripts "
+               "that wasn't said there too.")
 SECOND_MAX = 4000       # characters of it (a whole take's; a window's is far shorter)
 
 
@@ -179,6 +181,7 @@ def user_message(text: str, terms: list[str], context: dict | None, variant: str
         near = ((before if not ctx.get("dictated") else "") + " ▮ " + after).strip()
     ctx_blob = " ".join(recent + ([near] if near else []))
     merged_terms = list(terms or [])
+    entity_hints: list[str] = []
     if _entity_gazetteer is not None:
         try:
             seen_low = {t.lower() for t in merged_terms}
@@ -187,10 +190,17 @@ def user_message(text: str, terms: list[str], context: dict | None, variant: str
                 if et and et.lower() not in seen_low:
                     seen_low.add(et.lower())
                     merged_terms.append(et)
+                span = str(ent.get("matched_span") or "").strip()
+                if et and span and span.lower() != et.lower():
+                    hint_item = f'"{span}" → {et}'
+                    if hint_item not in entity_hints:
+                        entity_hints.append(hint_item)
         except Exception:
             pass
     if merged_terms:
         lines.append("Words: " + ", ".join(merged_terms))
+    if entity_hints:
+        lines.append("Entity hints (phonetically matched proper nouns): " + "; ".join(entity_hints[:6]))
     if app or variant:
         note = {"chat": " (a chat message: keep its tone)",
                 "terminal": " (a terminal: a shell command stays a command, in lower case with no full stop)"}.get(variant or "", "")

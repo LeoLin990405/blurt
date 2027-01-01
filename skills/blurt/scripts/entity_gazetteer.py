@@ -250,6 +250,13 @@ def match_for_dictation(
     if not cand_ids:
         return []
 
+    # Words in raw that ALREADY exactly match a known gazetteer/vocab term (e.g. "OpenAI")
+    # must NOT fuzzy-match unrelated similar-prefix terms (e.g. "OpenClaw").
+    exact_words = {
+        w for w in raw_words
+        if w in existing_low or any(str(index.entries[i].get("term") or "").strip().lower() == w for i in cand_ids)
+    }
+
     scored: list[tuple[int, int, dict[str, Any]]] = []
     for idx in cand_ids:
         ent = index.entries[idx]
@@ -260,25 +267,40 @@ def match_for_dictation(
         aliases = [str(a).strip() for a in (ent.get("sounds_like") or []) if str(a).strip()]
 
         score = 0
-        if any(_alias_matches_raw(a, raw, low_raw, raw_words) for a in aliases):
-            score += 10
+        matched_span: str | None = None
+        for a in aliases:
+            if _alias_matches_raw(a, raw, low_raw, raw_words):
+                score += 10
+                if a.lower() != k:
+                    matched_span = vocab.sounds_in(a, raw) if (_CJK_RE.search(a) and a.lower() not in low_raw) else a
+                break
         if len(k) <= 3 and not _CJK_RE.search(k):
             if k in raw_words:
                 score += 4
         elif k in low_raw:
             score += 4
-        elif _CJK_RE.search(term) and len(term) >= 2 and vocab.sounds_in(term, raw):
+        elif _CJK_RE.search(term) and len(term) >= 2 and (span := vocab.sounds_in(term, raw)):
             score += 8
-        elif not _CJK_RE.search(term) and len(k) >= 4 and any(len(w) >= 4 and vocab.similar(w, k) for w in raw_words):
-            score += 6
+            if span != term:
+                matched_span = matched_span or span
+        elif not _CJK_RE.search(term) and len(k) >= 4:
+            for w in raw_words:
+                if len(w) >= 4 and w not in exact_words and vocab.similar(w, k):
+                    score += 6
+                    if w != k:
+                        matched_span = matched_span or w
+                    break
 
         if score <= 0:
             continue
         if k in low_ctx:
             score += 2
-        if k in existing_low and score < 10:
+        if k in existing_low and score < 10 and not matched_span:
             continue
-        scored.append((score, len(term), ent))
+        out_ent = dict(ent)
+        if matched_span and matched_span.lower() != k:
+            out_ent["matched_span"] = matched_span
+        scored.append((score, len(term), out_ent))
 
     scored.sort(key=lambda x: (-x[0], -x[1], x[2]["term"]))
     return [ent for _, _, ent in scored[:limit]]

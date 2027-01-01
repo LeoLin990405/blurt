@@ -67,6 +67,19 @@ class TestEntityGazetteer(unittest.TestCase):
         first_line = msg.splitlines()[0]
         self.assertIn("Blurt", first_line)
         self.assertIn("Issue", first_line)
+        self.assertIn('Entity hints (phonetically matched proper nouns):', msg)
+        self.assertIn('"Es" → Issue', msg)
+
+    def test_exact_latin_term_does_not_bleed_similar_prefix_and_emits_cjk_entity_hint(self) -> None:
+        raw = "你剩下的让AI给你配置吧，就说这个是节约新城国际站，用它国际站的OpenAI的端口就行了。"
+        hits = eg.match_for_dictation(raw, existing_terms=["OpenAI"])
+        terms = [h["term"] for h in hits]
+        self.assertIn("阶跃星辰", terms)
+        self.assertNotIn("OpenClaw", terms)
+        self.assertEqual(hits[0].get("matched_span"), "节约新城")
+        msg = polish_cloud.user_message(raw, ["OpenAI"], {"app": "WeChat"}, "chat")
+        self.assertIn('"节约新城" → 阶跃星辰', msg)
+        self.assertNotIn("OpenClaw", msg)
 
     def test_online_lookup_respects_privacy_gate_and_caches_locally(self) -> None:
         with mock.patch("urllib.request.urlopen") as m_open:
