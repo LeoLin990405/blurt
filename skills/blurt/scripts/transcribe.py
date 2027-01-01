@@ -4785,6 +4785,9 @@ def cmd_serve(a):
                         # a dictation (final or interim) never waits for a download, whatever the client sent
                         m4a_resp = None
                         if req.get("purpose") == "dictation" and not interim and not req.get("voiceprint"):
+                            # Waiting on remote M4a HTTP shows 0% local CPU; mark loading_since so
+                            # Dictation.swift's CPUWatch resets instead of falsely killing asr-serve at 3 s.
+                            serve_loading(True)
                             try:
                                 import m4a_dual_asr
                                 m4a_resp = m4a_dual_asr.try_stage1(
@@ -4797,6 +4800,8 @@ def cmd_serve(a):
                                 )
                             except Exception:
                                 m4a_resp = None
+                            finally:
+                                serve_loading(False)
                         if m4a_resp is not None:
                             resp = m4a_resp
                         else:
@@ -5596,7 +5601,7 @@ def main():
         import traceback
         traceback.print_exc()
         server_exit(1)
-    if a.cmd == "serve":
+    if a.cmd in ("serve", "note"):
         server_exit(0)
 
 

@@ -151,6 +151,66 @@ class TestM4aFourStageCascade(unittest.TestCase):
                 r = m4a.try_stage1(wav1, language="zh", route_override={"decision": "local_direct", "selected": {"nodeId": "m4a"}})
             self.assertIsNone(r)
 
+    def test_auto_language_and_adaptive_hotword_limit(self) -> None:
+        self.assertEqual(m4a._LANG_MAP.get("auto"), "Chinese")
+        with tempfile.TemporaryDirectory() as td:
+            short_wav = Path(td) / "short.wav"
+            short_wav.write_bytes(b"\x00" * (44 + 32000 * 10))   # 10 s
+            mid_wav = Path(td) / "mid.wav"
+            mid_wav.write_bytes(b"\x00" * (44 + 32000 * 20))     # 20 s
+            long_wav = Path(td) / "long.wav"
+            long_wav.write_bytes(b"\x00" * (44 + 32000 * 35))    # 35 s
+            self.assertEqual(m4a._hotword_limit_for_wav(short_wav), 12)
+            self.assertEqual(m4a._hotword_limit_for_wav(mid_wav), 6)
+            self.assertEqual(m4a._hotword_limit_for_wav(long_wav), 0)
+
+        def handler(_path, _data):
+            return {
+                "ok": True, "node": "m4a", "audio_sec": 35.0,
+                "track_a": {"model": "Qwen3-ASR-1.7B-4bit", "text": "测试长音频", "latency_ms": 1800},
+                "track_b": {"model": "Fun-ASR-Nano-2512-int8", "text": "测试长音频", "latency_ms": 2400},
+                "similarity": 1.0, "consensus": True, "threshold": 0.92,
+                "best_text": "测试长音频", "total_ms": 2410,
+            }
+
+        with _MockM4aServer(handler) as srv, tempfile.TemporaryDirectory() as td:
+            long_wav = Path(td) / "d-long-w0.wav"
+            long_wav.write_bytes(b"RIFF" + b"\x00" * (40 + 32000 * 30))
+            with mock.patch.dict("os.environ", {"BLURT_M4A_ASR_URL": srv.url}):
+                r = m4a.try_stage1(long_wav, language="auto", vocab=[{"term": f"Term{i}"} for i in range(25)])
+            assert r is not None
+            self.assertEqual(len(srv.calls), 1)
+            self.assertIn("language=Chinese", srv.calls[0]["path"])
+            self.assertNotIn("hotwords=", srv.calls[0]["path"])
+
+    def test_spoken_ip_and_long_numbers_pass_guard_and_repair(self) -> None:
+        import polish
+        # 1. same_number recognises 幺=1 and normalised IP/port separators without allowing dropped decimal points
+        self.assertTrue(polish.same_number("幺九二幺六八幺零幺点幺九幺点八零八零", "192.168.101.191:8080"))
+        self.assertTrue(polish.same_number("八零八零", "8080"))
+        self.assertFalse(polish.same_number("一点二", "12"))
+        # 2. local repair() must NOT revert converted IP back to Chinese numerals
+        raw = "直接 WiFi 上传吧，我现在跟它连在同一个 WiFi，然后，可以使用幺九二幺六八幺零幺点幺九幺点八零八零去实实现给它上传。"
+        out = "直接 WiFi 上传吧，我现在跟它连在同一个 WiFi，然后可以使用 192.168.101.191:8080 去实现给它上传。"
+        fixed, spans = polish.repair(raw, out)
+        self.assertIn("192.168.101.191:8080", fixed)
+        self.assertEqual(spans, [])
+        # 3. cloud guard must NOT falsely reject spoken IP/long numbers as script_swap
+        self.assertTrue(polish.guard(raw, out, cloud=True)["pass"])
+        self.assertTrue(polish.guard("帮我连一下幺九二点幺六八点幺零幺点幺九幺端口八零八零", "帮我连一下 192.168.101.191 端口 8080", cloud=True)["pass"])
+        self.assertTrue(polish.guard("幺九二点幺六八点幺零幺点幺九幺", "192.168.101.191", cloud=True)["pass"])
+        # 4. real translation MUST still be rejected as script_swap
+        self.assertEqual(polish.guard("一二三", "one two three", cloud=True)["reason"], "script_swap")
+        self.assertEqual(polish.guard("帮我连一下 192.168.101.191", "Help me connect to 192.168.101.191", cloud=True)["reason"], "script_swap")
+
+    def test_serve_loading_wraps_m4a_stage1_in_transcribe(self) -> None:
+        src = (SCRIPTS / "transcribe.py").read_text(encoding="utf-8")
+        idx = src.find("m4a_dual_asr.try_stage1(")
+        self.assertGreater(idx, 0)
+        window = src[max(0, idx - 400):idx + 600]
+        self.assertIn("serve_loading(True)", window)
+        self.assertIn("serve_loading(False)", window)
+
 
 if __name__ == "__main__":
     unittest.main()

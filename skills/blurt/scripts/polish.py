@@ -235,8 +235,13 @@ def _cloud_verdict(core_u: list[str], out_u: list[str], n_raw: int, n_core: int,
                    raw: str, out: str, out_for_units: str, allowed: set[str], mode: str) -> str | None:
     """guard(cloud=True): only what is plainly not the dictation any more."""
     cjk = re.compile(rf"[{_CJK}]")
+    # Exclude ASCII digits when measuring CJK vs Latin script share so converting long spoken Chinese
+    # numeral sequences (e.g. 幺九二点幺六八... → 192.168.101.191:8080) never falsely trips script_swap,
+    # while true translations (including 一二三 → one two three) are still caught.
+    non_digit = lambda us: [u for u in us if not u.isdigit()]  # noqa: E731
     share = lambda us: sum(1 for u in us if cjk.match(u)) / max(1, len(us))  # noqa: E731
-    if core_u and out_u and abs(share(core_u) - share(out_u)) > CLOUD_SCRIPT_SHIFT:
+    core_nd, out_nd = non_digit(core_u), non_digit(out_u)
+    if core_nd and out_nd and abs(share(core_nd) - share(out_nd)) > CLOUD_SCRIPT_SHIFT:
         return "script_swap"
     flat, ratio = STRUCT_SHRINK
     numbered = STRUCT_ITEM * list_lines(out) if mode == "structured" else 0
@@ -373,10 +378,10 @@ REPAIR_MAX = 0.4
 DROP_MAX = 2              # units a single left-out span may have and still go (嗯, 那个, um, you know)
 _UNIT_SPAN = re.compile(rf"[{_CJK}]|[A-Za-zＡ-Ｚａ-ｚ]+(?:['’][A-Za-z]+)?|[0-9０-９]")
 # numerals: a notation, compared by value (三十 = 30), never by meaning
-_CN_DIGITS = {"零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+_CN_DIGITS = {"零": 0, "〇": 0, "幺": 1, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
 _CN_UNITS = {"十": 10, "百": 100, "千": 1000, "万": 10_000, "亿": 100_000_000}
 _NUMERAL = set(_CN_DIGITS) | set(_CN_UNITS) | {"点"}
-_NUM_RUN = re.compile(r"[零〇一二两三四五六七八九十百千万亿]+(?:点[零〇一二两三四五六七八九]+[万亿]?)?|[0-9]+(?:[.,:][0-9]+)*%?")
+_NUM_RUN = re.compile(r"[零〇幺一二两三四五六七八九十百千万亿]+(?:点[零〇幺一二两三四五六七八九]+[万亿]?)?|[0-9]+(?:[.,:][0-9]+)*%?")
 _PUNCT_GAP = re.compile(r"[，。、；：！？,.;:!?\n]")
 
 
@@ -445,11 +450,14 @@ def same_number(said: str, wrote: str) -> bool:
     if m:                                                # digits with the unit kept: 一点二万 → 1.2 万, 一万 → 1 万
         v = cn_number(a)
         return v is not None and abs(v - float(m.group(1)) * _CN_UNITS[m.group(2)]) < 1e-6
-    if not re.fullmatch(r"[0-9.,:%]+", b):
+    if not re.fullmatch(r"[0-9.,:%-]+", b):
         return False
     seq = "".join("." if c == "点" else c if c.isdigit() else str(_CN_DIGITS[c]) if c in _CN_DIGITS else "?" for c in a)
-    if "?" not in seq and seq == b.replace(",", ""):
-        return True                                      # read digit by digit (五零零, a version 二点三点一)
+    if "?" not in seq:
+        if seq == b.replace(",", ""):
+            return True                                      # read digit by digit (五零零, a version 二点三点一)
+        if seq.replace(".", "") == re.sub(r"[.,:-]", "", b) and (b.count(".") + b.count(":") + b.count("-")) >= seq.count("."):
+            return True                                      # spoken IP / port / phone with normalised separators (幺九二幺六八... → 192.168.101.191:8080)
     v, w = cn_number(a), cn_number(b.replace(",", "").rstrip("%"))
     return v is not None and w is not None and abs(v - w) < 1e-9
 
@@ -645,7 +653,7 @@ Remove:
 Then:
 - add punctuation, and start a new paragraph when the speaker moves to a new point;
 - fix punctuation across what are just pauses in speech; don't end a sentence at a pause unless the sentence is complete (a full stop in the middle of a clause goes: 等我回到家以后。再慢慢整理 → 等我回到家以后再慢慢整理), and a capital the recognizer gave a word only because a pause came before it goes too;
-- write a number in digits where a writer would — amounts, durations, versions, sizes, model names — changing only the number, never its value or the words around it (四十八小时 → 48 小时, 五百块 → 500 块, 一万多 → 1 万多, 三D → 3D, 五点六K → 5.6K, V 二 → V2); a numeral that is part of a word stays (一下, 一些, 一起, 一方面, 上一个, 三言两语);
+- write a number in digits where a writer would — amounts, durations, versions, sizes, model names, and digit-by-digit spoken sequences (幺 = 1, 零/〇 = 0) like IPv4 addresses, ports, phone/ID numbers — changing only the notation, never its value or the words around it (四十八小时 → 48 小时, 五百块 → 500 块, 一万多 → 1 万多, 三D → 3D, 五点六K → 5.6K, V 二 → V2, 端口八零八零 → 端口 8080, 幺九二幺六八幺零幺点幺九幺点八零八零 → 192.168.101.191:8080); a numeral that is part of a word stays (一下, 一些, 一起, 一方面, 上一个, 三言两语);
 - letters spelled out one by one are one word: A I → AI, C L I → CLI, H T M L → HTML, and a name spelled out is written as the name;
 - fix words the recognizer obviously misheard (wrong homophones), and disambiguate Chinese 他 / 她 / 它 ONLY when an explicit antecedent appears in the sentence or context (animals, objects, software, models, or machines → 它; explicitly female person → 她; if unclear or absent, keep 他 and never guess).
 

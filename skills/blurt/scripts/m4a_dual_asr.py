@@ -36,6 +36,7 @@ _OK_TTL_S = 15.0
 _FAIL_TTL_S = 20.0
 
 _LANG_MAP = {
+    "auto": "Chinese",
     "zh": "Chinese",
     "zh-cn": "Chinese",
     "zh-hans": "Chinese",
@@ -124,8 +125,25 @@ def _mark_unhealthy() -> None:
         _HEALTH_CACHE.update(base=None, ok=False, ts=time.monotonic())
 
 
-def _format_hotwords(vocab: Any, prior: str = "", hint: str = "", app: str = "", limit: int = 40) -> str:
+def _hotword_limit_for_wav(wav_path: str | Path, default_limit: int = 12) -> int:
+    """Adapt Fun-ASR-Nano hotword count to audio length so prompt+audio stays within its 512-token KV cap."""
+    try:
+        nbytes = Path(wav_path).stat().st_size
+    except OSError:
+        return default_limit
+    # 16 kHz 16-bit mono PCM ≈ 32,000 bytes/s (plus 44-byte WAV header)
+    est_sec = max(0.0, (nbytes - 44) / 32000.0)
+    if est_sec > 25.0:
+        return 0
+    if est_sec > 15.0:
+        return min(6, default_limit)
+    return default_limit
+
+
+def _format_hotwords(vocab: Any, prior: str = "", hint: str = "", app: str = "", limit: int = 12) -> str:
     """Select compact ontology-ranked hotwords for M4a Fun-ASR-Nano track."""
+    if limit <= 0:
+        return ""
     terms: list[str] = []
     if vocab is True:
         try:
@@ -225,7 +243,8 @@ def try_stage1(
     if not base:
         return None
 
-    hw = _format_hotwords(vocab, prior=prior or "", hint=hint or "", app=app or "")
+    hw_limit = _hotword_limit_for_wav(wav_path)
+    hw = _format_hotwords(vocab, prior=prior or "", hint=hint or "", app=app or "", limit=hw_limit)
     try:
         res = transcribe_dual(wav_path, base_url=base, language=language, hotwords=hw, timeout=timeout)
     except Exception:
