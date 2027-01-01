@@ -12,8 +12,15 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 import sys
 from z3 import And, If, Int, Not, Or, Real, RealVal, Solver, sat, unsat
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "skills" / "blurt" / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+import corpus_prior as _cp  # noqa: E402
+import dual_asr as _da  # noqa: E402
 
 
 def _check_unsat(name: str, s: Solver) -> dict:
@@ -155,6 +162,102 @@ def verify_m4a_timeout_bound(mode: str) -> dict:
     return _check_unsat(f"H4_m4a_timeout_bound_{mode}", s)
 
 
+def verify_static_weighted_voting(mode: str) -> dict:
+    """H10: Refute unweighted 2/3 majority under correlated errors (v1 SAT) and prove production
+    dual_asr.VOTE_WEIGHTS / PRIOR_WEIGHTS / VOTE_MARGIN satisfy all 7 Static Voting Axioms (v2 UNSAT)."""
+    s = Solver()
+    if mode == "v1":
+        # Refutation (反证): unweighted 2/3 majority violates non-degradation P(ens) >= P(primary)
+        p1, p2, p3, q11, q10, q01, q00 = (Real(x) for x in ("p1", "p2", "p3", "q11", "q10", "q01", "q00"))
+        s.add(q11 >= 0, q10 >= 0, q01 >= 0, q00 >= 0)
+        s.add(q11 + q10 + q01 + q00 == 1)
+        s.add(q11 + q10 == p2, q11 + q01 == p3)
+        s.add(p1 >= RealVal("0.88"), p1 <= RealVal("0.96"))
+        s.add(p2 >= RealVal("0.75"), p2 <= RealVal("0.86"))
+        s.add(p3 >= RealVal("0.75"), p3 <= RealVal("0.86"))
+        s.add(q00 >= (1 - p2) * (1 - p3) + RealVal("0.05"))
+        p_ens = p1 * (1 - q00) + (1 - p1) * q11
+        s.add(p_ens < p1 - RealVal("0.01"))
+        return _check_unsat("H10_voting_non_degradation_v1", s)
+
+    # v2: Import live production weights directly from dual_asr.py (zero spec-to-code drift)
+    w1_cjk = RealVal(str(_da.VOTE_WEIGHTS["cjk"]["primary"]))
+    w2_cjk = RealVal(str(_da.VOTE_WEIGHTS["cjk"]["local2"]))
+    w3_cjk = RealVal(str(_da.VOTE_WEIGHTS["cjk"]["local3"]))
+    wc_cjk = RealVal(str(_da.VOTE_WEIGHTS["cjk"]["cloud"]))
+    w1_lat = RealVal(str(_da.VOTE_WEIGHTS["latin"]["primary"]))
+    w2_lat = RealVal(str(_da.VOTE_WEIGHTS["latin"]["local2"]))
+    w3_lat = RealVal(str(_da.VOTE_WEIGHTS["latin"]["local3"]))
+    wc_lat = RealVal(str(_da.VOTE_WEIGHTS["latin"]["cloud"]))
+    w_vocab = RealVal(str(_da.PRIOR_WEIGHTS["vocab"]))
+    w_corpus = RealVal(str(_da.PRIOR_WEIGHTS["corpus_max"]))
+    margin = RealVal(str(_da.VOTE_MARGIN))
+
+    # Quantify arbitrary bounded corpus bonus b in [0, w_corpus]
+    b = Real("corpus_bonus")
+    s.add(b >= RealVal("0.0"), b <= w_corpus)
+
+    axioms = And(
+        # A1: Two local secondary models without prior NEVER override CJK primary
+        w2_cjk + w3_cjk < w1_cjk + margin,
+        # A2: Two local secondary models + full corpus prior CAN override CJK primary
+        w2_cjk + w3_cjk + w_corpus >= w1_cjk + margin,
+        # A3: One local + true cloud ASR CAN override CJK & Latin primary
+        w2_cjk + wc_cjk >= w1_cjk + margin,
+        w2_lat + wc_lat >= w1_lat + margin,
+        # A4: Two local secondary models CAN override Latin/tech primary
+        w2_lat + w3_lat >= w1_lat + margin,
+        # A5: Single local secondary + explicit vocab hit CAN override CJK & Latin primary (even against 2/3 acoustic slip!)
+        w2_cjk + w_vocab >= w1_cjk + margin,
+        w2_lat + w_vocab >= w1_lat + margin,
+        w2_cjk + w_vocab >= w1_cjk + w3_cjk + margin,
+        w2_lat + w_vocab >= w1_lat + wc_lat + margin,
+        # A6: Single local secondary alone NEVER overrides CJK or Latin primary
+        w2_cjk < w1_cjk + margin,
+        w3_cjk < w1_cjk + margin,
+        w2_lat < w1_lat + margin,
+        w3_lat < w1_lat + margin,
+        # A7: Single local secondary + ANY bounded corpus bonus b in [0, w_corpus] NEVER blindly overrides primary
+        w2_cjk + b < w1_cjk + margin,
+        w3_cjk + b < w1_cjk + margin,
+        w2_lat + b < w1_lat + margin,
+        w3_lat + b < w1_lat + margin,
+        # Corpus prior cap strictly equals corpus_prior.MAX_CORPUS_BONUS
+        w_corpus == RealVal(str(_cp.MAX_CORPUS_BONUS)),
+    )
+    s.add(Not(axioms))
+    return _check_unsat("H10_static_weighted_voting_axioms_v2", s)
+
+
+def verify_anti_self_pollution(mode: str) -> dict:
+    """H11: Single-day bursty errors (range_days < MIN_RANGE_DAYS or dp > MAX_DP) receive 0.0 corpus bonus
+    and cannot tip local2 + local3 over CJK primary + margin."""
+    s = Solver()
+    freq = Int("freq")
+    range_days = Int("range_days")
+    dp = Real("dp")
+    s.add(freq >= 2, freq <= 100, range_days >= 1, range_days <= 30, dp >= RealVal("0.0"), dp <= RealVal("1.0"))
+
+    w1_cjk = RealVal(str(_da.VOTE_WEIGHTS["cjk"]["primary"]))
+    w2_cjk = RealVal(str(_da.VOTE_WEIGHTS["cjk"]["local2"]))
+    w3_cjk = RealVal(str(_da.VOTE_WEIGHTS["cjk"]["local3"]))
+    margin = RealVal(str(_da.VOTE_MARGIN))
+    max_b = RealVal(str(_cp.MAX_CORPUS_BONUS))
+
+    if mode == "v1":
+        # Naive frequency-only gate (freq >= 2) allows a 1-day mistake ("AIO" x2) to earn max_b and flip CJK!
+        bonus = If(freq >= 2, max_b, RealVal("0.0"))
+    else:
+        gate_pass = And(freq >= _cp.MIN_FREQ, range_days >= _cp.MIN_RANGE_DAYS, dp <= RealVal(str(_cp.MAX_DP)))
+        bonus = If(gate_pass, max_b, RealVal("0.0"))
+
+    # Negation: a single-day or overly bursty error (range_days < MIN_RANGE_DAYS OR dp > MAX_DP) gets bonus > 0
+    # OR allows local2 + local3 + bonus to reach w1_cjk + margin
+    bursty_error = Or(range_days < _cp.MIN_RANGE_DAYS, dp > RealVal(str(_cp.MAX_DP)))
+    s.add(bursty_error, Or(bonus > RealVal("0.0"), w2_cjk + w3_cjk + bonus >= w1_cjk + margin))
+    return _check_unsat(f"H11_anti_self_pollution_{mode}", s)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["v1", "v2"], default="v2")
@@ -165,6 +268,8 @@ def main() -> int:
         verify_script_swap_guard(args.mode),
         verify_funasr_kv_budget(args.mode),
         verify_m4a_timeout_bound(args.mode),
+        verify_static_weighted_voting(args.mode),
+        verify_anti_self_pollution(args.mode),
     ]
     all_ok = all(r["ok"] for r in results)
     print(json.dumps({"mode": args.mode, "ok": all_ok, "results": results}, ensure_ascii=False, indent=2))

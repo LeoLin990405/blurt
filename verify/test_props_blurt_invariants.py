@@ -17,6 +17,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import cloud_privacy_gate as gate  # noqa: E402
+import corpus_prior as cp  # noqa: E402
 import dictation_vocab as vocab  # noqa: E402
 import dual_asr  # noqa: E402
 import entity_gazetteer as eg  # noqa: E402
@@ -218,3 +219,50 @@ def test_prop_latin_alias_never_matches_inside_longer_word(prefix: str, alias: s
     low_raw = raw.lower()
     raw_words = [w.lower() for w in eg._WORD_RE.findall(raw)]
     assert not eg._alias_matches_raw(alias, raw, low_raw, raw_words)
+
+
+@settings(max_examples=100, deadline=None)
+@given(
+    bonus=st.floats(min_value=0.0, max_value=1.0, allow_nan=False, allow_infinity=False),
+    span_kind=st.sampled_from(["cjk", "latin"]),
+)
+def test_prop_static_vote_single_local_plus_corpus_never_overrides_primary(bonus: float, span_kind: str) -> None:
+    """H10 (A6 + A7 live-code): Even with arbitrarily large passed bonus (clamped to corpus_max=0.35),
+    a single local secondary recognizer alone NEVER flips primary on either CJK or Latin."""
+    if span_kind == "cjk":
+        p, s, t = "关进了", "关机的", "观景的"
+    else:
+        p, s, t = "Scopus", "skus", "SKILL"
+    v = dual_asr.static_vote(
+        p, s, t,
+        third_source="local",
+        corpus_bonuses={"tertiary": (bonus, "fuzzed")},
+    )
+    assert v["prefer"] is None, f"Single local + corpus unexpectedly overrode primary: {v}"
+
+
+@settings(max_examples=80, deadline=None)
+@given(
+    reps_in_one_day=st.integers(min_value=1, max_value=30),
+    other_days=st.integers(min_value=2, max_value=10),
+)
+def test_prop_corpus_prior_anti_self_pollution_blocks_single_day_burst(reps_in_one_day: int, other_days: int) -> None:
+    """H11: Any term occurring only on 1 calendar day (even 30 times) gets strictly 0.0 corpus bonus."""
+    records = [{"text": f"测试词组 AIO 重复 {i}", "t": "2027-01-01T10:00:00", "app": "Antigravity"} for i in range(reps_in_one_day)]
+    for d in range(2, 2 + other_days):
+        records.append({"text": "正常日常技术开发记录语音输入测试内容", "t": f"2027-01-{d:02d}T10:00:00", "app": "Antigravity"})
+    prof = cp.build_profile_from_records(records)
+    res = cp.score_candidate("AIO", "现在 AIO 位好重", app="Antigravity", profile=prof)
+    assert res["bonus"] == 0.0, f"Single-day bursty term leaked bonus: {res}"
+    assert 0.0 <= res["bonus"] <= cp.MAX_CORPUS_BONUS
+
+
+@settings(max_examples=60, deadline=None)
+@given(repeats=st.integers(min_value=1, max_value=8))
+def test_prop_sttr_is_length_invariant_vs_stuck_loop(repeats: int) -> None:
+    """B4: STTR stays constant for long diverse transcripts regardless of length, while stuck 2-token loops collapse < 0.25."""
+    diverse_chunk = [f"w{i}" for i in range(24)]
+    long_diverse = diverse_chunk * repeats
+    assert dual_asr._sttr(long_diverse, 24) == 1.0
+    stuck_loop = ["这个", "那个"] * (12 * repeats)
+    assert dual_asr._sttr(stuck_loop, 24) < 0.25

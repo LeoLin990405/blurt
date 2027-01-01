@@ -104,7 +104,11 @@ SECOND_NOTE = ("\n\nThe message may also have \"Also heard:\" / \"Also heard (lo
                "differences\" / \"Tri-ASR differences\" or \"Dual-ASR check\" is shown, do NOT treat it as a closed "
                "choice between two misheard ASR spans: if BOTH recognizers misheard a proper noun or idiom that phonetically "
                "matches an entry in \"Words:\" or \"Entity hints:\" (e.g. \"节约新城\" / \"接入形成\" → 阶跃星辰, \"AI位\" / \"AIO位\" → AI 味), replace the "
-               "garbled span with the canonical form from \"Words:\" / \"Entity hints:\". Also fix a word even if "
+               "garbled span with the canonical form from \"Words:\" / \"Entity hints:\". When a candidate in Tri-ASR "
+               "differences carries corpus evidence like `[...: corpus <term>(DP=...,d=...)]` or `[...: Log-Dice(...)]`, "
+               "that reading is backed by the speaker's multi-day personal corpus in this app — adopt that corpus-backed "
+               "form when it fits the sentence meaning better than a rare out-of-context homophone (e.g. Scopus → skills "
+               "in a dev app). Also fix a word even if "
                "all recognizers agreed on it when preceding/following context clearly shows a shared homophone or accent "
                "error (e.g. n/l merger 脑子↔老子). Base the text on \"Dictation:\"; take nothing from the extra transcripts "
                "that wasn't said there too.")
@@ -149,7 +153,8 @@ def multi_check(text: str, terms: list[str], context: dict | None) -> tuple[str,
     if not second and not third:
         return "", "", None
     third_source = "local" if third_from_local else ("cloud" if third else None)
-    dual = dual_asr.compare(text, second, vocab=terms, tertiary=third or None, third_source=third_source)
+    app_name = str(context.get("app") or "") if isinstance(context, dict) else ""
+    dual = dual_asr.compare(text, second, vocab=terms, tertiary=third or None, third_source=third_source, app=app_name)
     if not dual["accepted"]:
         return "", "", dual
     return (second if dual.get("second_accepted") else ""), (third if dual.get("third_accepted") else ""), dual

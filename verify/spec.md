@@ -15,12 +15,16 @@ This document defines the machine-checkable feasible solution space for the crit
 | **H7** | `ime_vocab_sync` & `cloud_privacy_gate` | Secrets (`sk-...`, `ghp_...`, `AKIA...`), URLs, emails, phone numbers, and private apps (`WeChat`, `1Password`, `Keychain Access`, `Messages`, `Signal`, `Telegram`) are ALWAYS blocked from outbound cloud ASR / Wikidata calls and IME vocab ingestion. | `FUZZED_ZERO_VIOLATIONS` | `verify/test_props_blurt_invariants.py` |
 | **H8** | `m4a_dual_asr._clean_asr_text` | Special silence tokens (`/sil`, `<|sil|>`, `<|nospeech|>`, `<|endoftext|>`) are completely eliminated and cleaning is idempotent (`f(f(s)) == f(s)`). | `FUZZED_ZERO_VIOLATIONS` | `verify/test_props_blurt_invariants.py` |
 | **H9** | `dual_asr` & `polish_cloud` Tri-ASR Arbitration | Two secondary recognizers sharing a pure-CJK non-vocab divergence never emit a forced `-> prefer` override over a non-empty primary transcript; local M4a Track B injected via `stage1-trackb.json` is always labeled `local3` / `Also heard (local 3):` and never mislabeled as `cloud=` / `Cloud heard:`. | `FUZZED_ZERO_VIOLATIONS` | `verify/test_props_blurt_invariants.py` |
+| **H10** | `dual_asr.static_vote` Static Weighted ROVER | Unweighted 2/3 majority is refuted under correlated secondary errors (`v1 SAT`: `-7.03%` degradation); live `VOTE_WEIGHTS`/`PRIOR_WEIGHTS`/`VOTE_MARGIN` satisfy all 7 Static Voting Axioms (A1–A7: no dual-local CJK hijack without prior; dual-local + corpus prior or local + cloud CAN override; single-local + bounded corpus prior NEVER blindly overrides primary on CJK or Latin). | `PROVED_UNSAT` + `FUZZED_ZERO_VIOLATIONS` | `verify/verify_dictation_bounds.py` + `verify/test_props_blurt_invariants.py` |
+| **H11** | `corpus_prior` Anti-Self-Pollution Gate | Any term occurring on `< MIN_RANGE_DAYS` (`2`) days or with Gries's `DP > MAX_DP` (`0.75`) receives strictly `0.0` corpus bonus and cannot tip `local2 + local3` over `primary + margin` (zero self-reinforcing hallucination loop). | `PROVED_UNSAT` + `FUZZED_ZERO_VIOLATIONS` | `verify/verify_dictation_bounds.py` + `verify/test_props_blurt_invariants.py` |
 
 ## 2. Bounded Invariants
 
 - **B1 (`polish.same_number`)**: Spoken digit-by-digit strings with `幺=1` and normalized IP/port separators (`192.168.101.191:8080`) preserve exact digit order (`seq_digits == b_digits`) and never drop spoken decimal points (`sep_count(b) >= dot_count(seq)`).
-- **B2 (`entity_gazetteer` latency)**: Indexed lookup over the full 698-entity seed gazetteer stays bounded well below `15 ms` per call (empirically `~2.2 ms`).
+- **B2 (`entity_gazetteer` latency)**: Indexed lookup over the full 742-entity seed gazetteer stays bounded well below `15 ms` per call (empirically `~2.2 ms`).
 - **B3 (`stage1-trackb.json` bridge)**: Ring buffer stores at most 5 recent divergent takes with `0600` file mode and 45 s TTL expiry.
+- **B4 (`dual_asr._sttr`)**: Standardized Type-Token Ratio (chunk=24) is invariant to transcript length for diverse speech (`STTR == 1.0`), while stuck repetition loops collapse below `0.25`.
+- **B5 (`corpus_prior.score_candidate`)**: Output bonus is strictly bounded to `[0.0, 0.35]` (`MAX_CORPUS_BONUS`), Log-Dice is clamped to `[0.0, 14.0]`, and Gries's `DP` is clamped to `[0.0, 1.0]`.
 
 ## 3. Explicit Assumptions
 

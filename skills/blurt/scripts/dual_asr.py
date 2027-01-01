@@ -18,7 +18,12 @@ from __future__ import annotations
 
 import difflib
 import re
-from typing import Iterable
+from typing import Any, Iterable
+
+try:
+    import corpus_prior as _corpus_prior
+except ImportError:
+    _corpus_prior = None
 
 TOKEN_RE = re.compile(r"[\u4e00-\u9fff\u3400-\u4dbf]|[A-Za-z0-9]+(?:[-._/][A-Za-z0-9]+)*")
 CJK_RE = re.compile(r"[\u4e00-\u9fff\u3400-\u4dbf]")
@@ -51,6 +56,27 @@ _ZH_DIGIT = {"零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 
 _ZH_UNIT = {"十": 10, "百": 100, "千": 1000, "万": 10000}
 
 MAX_DIFFS = 8
+
+# Static Weighted ROVER / Nitzan-Paroush Voting Table (single source of truth imported by Z3 verifier).
+# Axioms proved UNSAT in verify/verify_dictation_bounds.py:
+#   A1: w_loc2 + w_loc3 < w_pri + margin on CJK (two weaker local models cannot gang up on CJK primary)
+#   A2: w_loc2 + w_loc3 + w_corpus_max >= w_pri + margin on CJK (2 local + corpus evidence can flip)
+#   A3: w_loc2 + w_cloud >= w_pri + margin on CJK (local + true cloud can flip)
+#   A4: w_loc2 + w_loc3 >= w_pri + margin on Latin (2 local recognizers can rescue English/tech terms)
+#   A5: w_loc2 + w_vocab >= w_pri + margin on CJK & Latin (explicit user vocab wins)
+#   A6: single local recognizer alone can NEVER flip primary on CJK or Latin
+#   A7: single local recognizer + corpus prior alone can NEVER blindly flip primary on CJK or Latin
+VOTE_WEIGHTS: dict[str, dict[str, float]] = {
+    "cjk": {"primary": 1.00, "local2": 0.45, "local3": 0.40, "cloud": 0.85},
+    "latin": {"primary": 0.80, "local2": 0.45, "local3": 0.55, "cloud": 0.90},
+}
+PRIOR_WEIGHTS: dict[str, float] = {
+    "vocab": 1.50,
+    "corpus_max": 0.35,
+    "compact_digit": 0.45,
+}
+VOTE_MARGIN: float = 0.15
+STTR_CHUNK_SIZE: int = 24
 
 
 def tokenize(text: str) -> list[str]:
@@ -162,8 +188,27 @@ def _has_zh_digit(text: str) -> bool:
 _STUTTER_EXEMPT_CJK = frozenset("哈嘿呵嗯啊哦哎唉额呃唔呜嘿嘿")
 
 
+def _sttr(tokens: list[str], chunk_size: int = STTR_CHUNK_SIZE) -> float:
+    """Standardized Type-Token Ratio (Brezina 2018 Ch. 2): mean TTR over fixed-size chunks.
+
+    Unlike raw TTR (which decays monotonically with transcript length N), STTR is length-invariant
+    so long 40s dictations are never falsely flagged as repetition loops.
+    """
+    n = len(tokens)
+    if n == 0:
+        return 1.0
+    if n < chunk_size:
+        return len(set(tokens)) / n
+    n_chunks = n // chunk_size
+    total = 0.0
+    for c in range(n_chunks):
+        seg = tokens[c * chunk_size : (c + 1) * chunk_size]
+        total += len(set(seg)) / chunk_size
+    return total / n_chunks
+
+
 def _has_repetition_loop(tokens: list[str], baseline: list[str]) -> bool:
-    """Detect Whisper decode loops (an n-gram repeated >= 4x consecutively, 3x single-CJK stutter, or collapsed diversity)."""
+    """Detect Whisper decode loops (an n-gram repeated >= 4x consecutively, 3x single-CJK stutter, or collapsed STTR)."""
     n = len(tokens)
     if n < 6:
         return False
@@ -188,10 +233,10 @@ def _has_repetition_loop(tokens: list[str], baseline: list[str]) -> bool:
                 # Only reject if primary didn't genuinely repeat the same phrase >= 3 times
                 if _max_consecutive_repeats(baseline, gram) < 3:
                     return True
-    if n >= 24:
-        sec_div = len(set(tokens)) / n
-        pri_div = len(set(baseline)) / max(1, len(baseline))
-        if sec_div < 0.25 and pri_div >= 0.45:
+    if n >= STTR_CHUNK_SIZE:
+        sec_sttr = _sttr(tokens, STTR_CHUNK_SIZE)
+        pri_sttr = _sttr(baseline, STTR_CHUNK_SIZE)
+        if sec_sttr < 0.25 and pri_sttr >= 0.45:
             return True
     return False
 
@@ -547,6 +592,152 @@ def _is_pure_cjk_span(text: str) -> bool:
     return bool(toks) and all(CJK_RE.match(t) for t in toks)
 
 
+def _span_class(p_str: str, s_str: str, t_str: str) -> str:
+    """Classify a divergent span as `cjk` (all non-empty readings pure CJK) or `latin` (contains Latin/digit)."""
+    non_empty = [x for x in (p_str, s_str, t_str) if x]
+    if non_empty and all(_is_pure_cjk_span(x) for x in non_empty):
+        return "cjk"
+    return "latin"
+
+
+def static_vote(
+    p_str: str,
+    s_str: str,
+    t_str: str,
+    *,
+    third_source: str = "cloud",
+    vocab_hit_roles: dict[str, str] | None = None,
+    corpus_bonuses: dict[str, tuple[float, str]] | None = None,
+    compact_digit_role: str | None = None,
+    terms: list[str] | None = None,
+) -> dict[str, Any]:
+    """Deterministic Z3-verified Static Weighted ROVER vote across 3 recognizers.
+
+    Aggregates recognizer log-odds weights by normalized equivalence class (`_vote_key`) plus
+    bounded lexical/corpus/digit priors (`PRIOR_WEIGHTS`), and emits a non-primary `prefer`
+    ONLY when `Score(best) - Score(primary) >= VOTE_MARGIN`.
+    """
+    sc = _span_class(p_str, s_str, t_str)
+    w_tbl = VOTE_WEIGHTS[sc]
+    t_weight_key = "local3" if third_source == "local" else "cloud"
+    role_weights = {
+        "primary": w_tbl["primary"] if p_str else 0.0,
+        "secondary": w_tbl["local2"] if s_str else 0.0,
+        "tertiary": w_tbl[t_weight_key] if t_str else 0.0,
+    }
+    role_texts = {"primary": p_str, "secondary": s_str, "tertiary": t_str}
+    vhits = vocab_hit_roles or {}
+    cbonus = corpus_bonuses or {}
+    term_list = terms or []
+
+    # Group non-empty variants by normalized equivalence key
+    buckets: dict[str, dict[str, Any]] = {}
+    for role in ("primary", "secondary", "tertiary"):
+        txt = role_texts[role]
+        key = _vote_key(txt)
+        if not key:
+            continue
+        b = buckets.get(key)
+        if b is None:
+            b = {
+                "roles": [],
+                "texts": [],
+                "score": 0.0,
+                "vocab_term": None,
+                "corpus_bonus": 0.0,
+                "corpus_reason": "",
+                "compact_digit": False,
+            }
+            buckets[key] = b
+        b["roles"].append(role)
+        b["texts"].append(txt)
+        b["score"] += role_weights[role]
+        if role in vhits and not b["vocab_term"]:
+            b["vocab_term"] = vhits[role]
+        if role in cbonus:
+            cb_val, cb_why = cbonus[role]
+            cb_clamped = min(PRIOR_WEIGHTS["corpus_max"], max(0.0, float(cb_val or 0.0)))
+            if cb_clamped > b["corpus_bonus"]:
+                b["corpus_bonus"] = cb_clamped
+                b["corpus_reason"] = cb_why
+        if compact_digit_role == role:
+            b["compact_digit"] = True
+
+    if not buckets:
+        return {"prefer": None, "prefer_text": None, "reason": None, "span_class": sc, "scores": {}}
+
+    # Add deterministic priors once per equivalence class
+    for b in buckets.values():
+        if b["vocab_term"]:
+            b["score"] += PRIOR_WEIGHTS["vocab"]
+        b["score"] += b["corpus_bonus"]
+        if b["compact_digit"]:
+            b["score"] += PRIOR_WEIGHTS["compact_digit"]
+        b["score"] = round(b["score"], 4)
+        # Pick cleanest surface spelling among agreeing recognizers
+        best_txt = b["texts"][0]
+        for cand_txt in b["texts"][1:]:
+            best_txt = _pick_cleaner(best_txt, cand_txt, term_list)
+        b["surface"] = best_txt
+
+    pk = _vote_key(p_str)
+    pri_score = buckets[pk]["score"] if pk in buckets else 0.0
+    ranked = sorted(buckets.items(), key=lambda kv: (-kv[1]["score"], 0 if kv[0] == pk else 1))
+    top_key, top_b = ranked[0]
+    runner_score = ranked[1][1]["score"] if len(ranked) > 1 else 0.0
+    scores_summary = {b["surface"]: b["score"] for _, b in ranked}
+
+    # Case 1: Primary's bucket wins (by agreement, vocab, or highest score when 2/3 agree with primary)
+    if top_key == pk:
+        if len(top_b["roles"]) >= 2:
+            if len(top_b["roles"]) == 3:
+                reason = "3/3 agree (compact spelling)"
+            elif top_b["vocab_term"]:
+                reason = f"matches Words: {top_b['vocab_term']}"
+            else:
+                reason = "2/3 recognizers agree"
+            winner_role = next((r for r in top_b["roles"] if role_texts[r] == top_b["surface"]), "primary")
+            return {
+                "prefer": winner_role,
+                "prefer_text": top_b["surface"],
+                "reason": reason,
+                "span_class": sc,
+                "scores": scores_summary,
+            }
+        if top_b["vocab_term"] and top_b["score"] - runner_score >= VOTE_MARGIN:
+            return {
+                "prefer": "primary",
+                "prefer_text": top_b["surface"],
+                "reason": f"matches Words: {top_b['vocab_term']}",
+                "span_class": sc,
+                "scores": scores_summary,
+            }
+        return {"prefer": None, "prefer_text": None, "reason": None, "span_class": sc, "scores": scores_summary}
+
+    # Case 2: Non-primary candidate leads — require strict hysteresis margin >= VOTE_MARGIN over primary
+    if top_b["score"] - pri_score >= VOTE_MARGIN:
+        parts: list[str] = []
+        if top_b["vocab_term"]:
+            parts.append(f"matches Words: {top_b['vocab_term']}")
+        elif len(top_b["roles"]) >= 2:
+            parts.append("2/3 recognizers agree")
+        if top_b["compact_digit"]:
+            parts.append("compact digits")
+        if top_b["corpus_reason"]:
+            parts.append(top_b["corpus_reason"])
+        reason = "; ".join(parts) if parts else f"weighted {top_b['score']:.2f} vs {pri_score:.2f}"
+        winner_role = next((r for r in top_b["roles"] if role_texts[r] == top_b["surface"]), top_b["roles"][0])
+        return {
+            "prefer": winner_role,
+            "prefer_text": top_b["surface"],
+            "reason": reason,
+            "span_class": sc,
+            "scores": scores_summary,
+        }
+
+    return {"prefer": None, "prefer_text": None, "reason": None, "span_class": sc, "scores": scores_summary}
+
+
 def _pick_cleaner(a: str, b: str, terms: list[str]) -> str:
     """Between two equivalent majority-agreeing variants, pick the cleaner spelling (vocab hit, then compact)."""
     a_hit = _vocab_hit_in_context(tokenize(a), 0, len(tokenize(a)), terms) if a else None
@@ -573,8 +764,12 @@ def _extract_tri_diffs(
     sec_tokens: list[str],
     ter_tokens: list[str],
     terms: list[str],
+    *,
+    third_source: str = "cloud",
+    app: str = "",
+    corpus_profile: dict[str, Any] | None = None,
 ) -> list[dict]:
-    """3-way alignment & majority vote across primary, secondary (local), and tertiary (cloud)."""
+    """3-way alignment & Z3-verified Static Weighted ROVER voting across primary, secondary, and tertiary."""
     pri_norm = [t.lower() for t in pri_tokens]
     sec_norm = [t.lower() for t in sec_tokens]
     ter_norm = [t.lower() for t in ter_tokens]
@@ -649,7 +844,7 @@ def _extract_tri_diffs(
         if p_str.lower() == s_str.lower() == t_str.lower():
             continue
 
-        # Majority vote using normalized keys (and spoken-digit compact keys)
+        # Majority & static weighted vote using normalized keys + spoken-digit compact keys + corpus prior
         pk, sk, tk = _vote_key(p_str), _vote_key(s_str), _vote_key(t_str)
         pck, sck, tck = _compact_key(_strip_edge_fillers(p_str)), _compact_key(_strip_edge_fillers(s_str)), _compact_key(_strip_edge_fillers(t_str))
 
@@ -657,9 +852,9 @@ def _extract_tri_diffs(
         prefer: str | None = None
         reason: str | None = None
 
-        # Check unique vocabulary hit before 2/3 acoustic majority vote so an explicit user term (e.g. "LLM" in Words)
-        # isn't overridden when 2 recognizers share an acoustic slip ("LM").
+        # 1. Check explicit vocabulary hits across the 3 recognizers
         vocab_hits = []
+        vocab_hit_roles: dict[str, str] = {}
         if terms:
             for role, span, toks, lo, hi in (
                 ("primary", p_str, pri_tokens, ea, eb),
@@ -669,67 +864,73 @@ def _extract_tri_diffs(
                 info = _vocab_hit_in_context(toks, lo, hi, terms) if hi > lo else None
                 if info:
                     vocab_hits.append((role, span, info[0]))
+                    vocab_hit_roles[role] = info[0]
         unique_vocab_terms = {h[2].lower() for h in vocab_hits}
 
-        # Check 3-way equivalent spellings (e.g. "M E M F W" vs "MEMFW" vs "MEMFW" -> compact winner)
-        if pk and pk == sk == tk:
-            winner = _pick_cleaner(_pick_cleaner(p_str, s_str, terms), t_str, terms)
-            prefer_text = winner
-            prefer = "primary" if winner == p_str else ("secondary" if winner == s_str else "tertiary")
-            reason = "3/3 agree (compact spelling)"
-        elif pck and pck == sck == tck and any(_has_arabic_digit(x) for x in (p_str, s_str, t_str)) and any(
+        # 2. Query Corpus Linguistics prior (Gries DP + Register Keyness + KWIC Log-Dice), bounded to [0, 0.35]
+        # KWIC left/right context strictly excludes the divergent node span [ea:eb] itself!
+        corpus_bonuses: dict[str, tuple[float, str]] = {}
+        corpus_notes: list[str] = []
+        if _corpus_prior is not None:
+            left_ctx = _join_tokens(pri_tokens[max(0, ea - 8) : ea])
+            right_ctx = _join_tokens(pri_tokens[eb : min(len(pri_tokens), eb + 8)])
+            ctx_win = f"{left_ctx} {right_ctx}".strip()
+            for role, span in (("primary", p_str), ("secondary", s_str), ("tertiary", t_str)):
+                if not span:
+                    continue
+                try:
+                    cs = _corpus_prior.score_candidate(span, ctx_win, app=app, profile=corpus_profile)
+                    if cs["bonus"] > 0.0:
+                        corpus_bonuses[role] = (cs["bonus"], cs["reason"])
+                        if cs["reason"]:
+                            corpus_notes.append(f'{span}: {cs["reason"]}')
+                except Exception:
+                    pass
+
+        # 3. Handle spoken-Chinese-digits vs compact Arabic-digits agreement first
+        compact_role: str | None = None
+        if pck and pck == sck == tck and any(_has_arabic_digit(x) for x in (p_str, s_str, t_str)) and any(
             _has_zh_digit(x) for x in (p_str, s_str, t_str)
         ):
-            # All 3 agree on the same number (e.g. "三五八八S" vs "3588S" vs "三五八八s") -> always prefer compact digits
             winner = _pick_cleaner(_pick_cleaner(p_str, s_str, terms), t_str, terms)
             prefer_text = winner
             prefer = "secondary" if winner == s_str else ("tertiary" if winner == t_str else "primary")
             reason = "3/3 agree + compact digits"
-        elif len(unique_vocab_terms) == 1 and 0 < len(vocab_hits) < 3:
-            prefer, prefer_text, term_name = vocab_hits[0]
-            reason = f"matches Words: {term_name}"
-        elif pk and pk == tk and pk != sk:
-            winner = _pick_cleaner(p_str, t_str, terms)
-            prefer_text = winner
-            prefer = "primary" if winner == p_str else "tertiary"
-            reason = "2/3 recognizers agree"
-        elif pk and pk == sk and pk != tk:
-            winner = _pick_cleaner(p_str, s_str, terms)
-            prefer_text = winner
-            prefer = "primary" if winner == p_str else "secondary"
-            reason = "2/3 recognizers agree"
-        elif sk and sk == tk and sk != pk:
-            # Guard: do NOT let two weaker secondary recognizers gang up with a forced "prefer"
-            # directive on pure-CJK spans against a non-empty primary (e.g. Qwen3-ASR "关进了确"
-            # vs Fun-ASR-Nano + MiniCPM-o both mishearing "关机的确"). Keep 2/3 override for
-            # Latin/technical/digit spans or when primary dropped the span (empty p_str).
-            if not (p_str and _is_pure_cjk_span(p_str) and _is_pure_cjk_span(s_str) and _is_pure_cjk_span(t_str)):
-                winner = _pick_cleaner(s_str, t_str, terms)
-                prefer_text = winner
-                prefer = "secondary" if winner == s_str else "tertiary"
-                reason = "2/3 recognizers agree"
-        elif sck and sck == tck and sck == pck:
-            # Spoken digits vs compact digits across 3 ways ("三五八八S" vs "3588S" vs "3588S")
-            winner = _pick_cleaner(_pick_cleaner(s_str, t_str, terms), p_str, terms)
-            prefer_text = winner
-            prefer = "secondary" if winner == s_str else ("tertiary" if winner == t_str else "primary")
-            reason = "2/3 agree + compact digits"
         else:
-            # No 2/3 exact vote and no unique vocab hit: fall back to compact-digit hint
             if hit := (_compact_digit_preference(p_str, t_str) or _compact_digit_preference(p_str, s_str)):
                 if hit == _compact_digit_preference(p_str, t_str):
-                    prefer = "tertiary" if hit[0] == "secondary" else "primary"
-                    prefer_text = t_str if prefer == "tertiary" else p_str
+                    compact_role = "tertiary" if hit[0] == "secondary" else "primary"
                 else:
-                    prefer = hit[0]
-                    prefer_text = s_str if prefer == "secondary" else p_str
-                reason = hit[1]
+                    compact_role = hit[0]
+            # Only pass unique vocab hit if it distinguishes recognizers (not all 3 matching the same term)
+            filtered_vhits = vocab_hit_roles if (len(unique_vocab_terms) == 1 and 0 < len(vocab_hits) < 3) else {}
+            vote = static_vote(
+                p_str,
+                s_str,
+                t_str,
+                third_source=third_source,
+                vocab_hit_roles=filtered_vhits,
+                corpus_bonuses=corpus_bonuses,
+                compact_digit_role=compact_role,
+                terms=terms,
+            )
+            prefer = vote["prefer"]
+            prefer_text = vote["prefer_text"]
+            reason = vote["reason"]
+            # Fallback for 2-way compact-digit upgrade when static_vote didn't emit a prefer
+            if not prefer and compact_role and compact_role != "primary":
+                prefer = compact_role
+                prefer_text = t_str if compact_role == "tertiary" else s_str
+                reason = "compact digits"
 
-        item: dict[str, str | None] = {"primary": p_str, "secondary": s_str, "tertiary": t_str}
+        item: dict[str, Any] = {"primary": p_str, "secondary": s_str, "tertiary": t_str}
         if prefer and prefer_text:
             item["prefer"] = prefer
             item["prefer_text"] = prefer_text
             item["reason"] = reason
+        if corpus_notes:
+            # Surface non-forcing corpus evidence (e.g. Gries DP / Log-Dice) to the polish LLM
+            item["corpus_note"] = ", ".join(dict.fromkeys(corpus_notes))
         diffs.append(item)
         if len(diffs) >= MAX_DIFFS:
             break
@@ -744,6 +945,8 @@ def compare(
     tertiary: str | None = None,
     third_model: str | None = None,
     third_source: str | None = None,
+    app: str = "",
+    corpus_profile: dict[str, Any] | None = None,
 ) -> dict:
     """Compare primary against secondary (and optional tertiary/cloud) ASR transcripts."""
     pri = " ".join((primary or "").split())
@@ -775,7 +978,15 @@ def compare(
 
     if sec_ok and ter_ok:
         sim = round(max(sec_sim, ter_sim), 3)
-        diffs = _extract_tri_diffs(pri_tokens, tokenize(sec), tokenize(ter), terms)
+        diffs = _extract_tri_diffs(
+            pri_tokens,
+            tokenize(sec),
+            tokenize(ter),
+            terms,
+            third_source=t_src or "cloud",
+            app=app,
+            corpus_profile=corpus_profile,
+        )
         if sim >= 0.90 and len(diffs) <= 1 and not any(d.get("prefer") in ("secondary", "tertiary") for d in diffs):
             agreement = "high"
         elif sim >= 0.55:
@@ -848,7 +1059,8 @@ def format_prompt_hint(dual: dict | None) -> str:
             pt = d.get("prefer_text")
             t_label = "local3" if dual.get("third_source") == "local" else "cloud"
             note = f' -> prefer "{pt}" ({reason})' if pt and reason else (f' -> prefer "{pt}"' if pt else "")
-            lines.append(f'- primary="{p}" | local2="{s}" | {t_label}="{t}"{note}')
+            cnote = f' [{d["corpus_note"]}]' if (not pt and d.get("corpus_note")) else ""
+            lines.append(f'- primary="{p}" | local2="{s}" | {t_label}="{t}"{note}{cnote}')
         else:
             if prefer == "primary" and d.get("primary"):
                 note = f' (prefer "{p}": {reason})' if reason else f' (prefer "{p}")'
