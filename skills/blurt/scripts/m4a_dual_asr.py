@@ -205,6 +205,28 @@ def transcribe_dual(
 
 _SILENCE_TOKEN_RE = re.compile(r"(?i)(?:(?<![A-Za-z0-9_])/sil(?![A-Za-z0-9_])|<\|?sil\|?>|<\|?nospeech\|?>|<\|?endoftext\|?>)")
 
+# Scale-invariant Consensus Guardrails (H13: prevent long-sentence similarity dilution)
+CONSENSUS_MAX_DIFFS: int = 2
+CONSENSUS_MAX_SPAN_CHARS: int = 3
+
+
+def has_local_burst(dual_res: dict[str, Any] | None) -> bool:
+    """True when `dual_res` contains too many diffs (> CONSENSUS_MAX_DIFFS) or any single localized
+    garbled span (> CONSENSUS_MAX_SPAN_CHARS chars) that would be diluted by a long sentence denominator."""
+    if not isinstance(dual_res, dict):
+        return False
+    diffs = dual_res.get("diffs") or []
+    if len(diffs) > CONSENSUS_MAX_DIFFS:
+        return True
+    for d in diffs:
+        if not isinstance(d, dict):
+            continue
+        p = str(d.get("primary") or "")
+        s = str(d.get("secondary") or "")
+        if max(len(p), len(s)) > CONSENSUS_MAX_SPAN_CHARS:
+            return True
+    return False
+
 
 def _clean_asr_text(text: str) -> str:
     s = _SILENCE_TOKEN_RE.sub("", text or "")
@@ -290,7 +312,17 @@ def try_stage1(
     sim = float(res.get("similarity") or (dual_res.get("similarity") if isinstance(dual_res, dict) else 0.0) or 0.0)
     threshold = float(res.get("threshold") or 0.92)
     latin_diff = cloud_privacy_gate.has_latin_divergence(dual_res)
-    m4a_consensus = bool(res.get("consensus")) and sim >= threshold and bool(tb) and bool(dual_res and dual_res.get("second_accepted")) and not latin_diff
+    numeric_diff = cloud_privacy_gate.has_numeric_divergence(dual_res)
+    local_burst = has_local_burst(dual_res)
+    m4a_consensus = (
+        bool(res.get("consensus"))
+        and sim >= threshold
+        and bool(tb)
+        and bool(dual_res and dual_res.get("second_accepted"))
+        and not latin_diff
+        and not numeric_diff
+        and not local_burst
+    )
 
     # Publish Stage-1 dual result so Stage-2 MiniCPM-o & Stage-3 Cloud can early-exit on consensus!
     cloud_privacy_gate.record_stage1_dual(
@@ -320,6 +352,8 @@ def try_stage1(
             "similarity": round(sim, 4),
             "consensus": m4a_consensus,
             "latin_diff": latin_diff,
+            "numeric_diff": numeric_diff,
+            "local_burst": local_burst,
             "track_a_ms": (res.get("track_a") or {}).get("latency_ms"),
             "track_b_ms": (res.get("track_b") or {}).get("latency_ms"),
             "total_ms": res.get("total_ms"),

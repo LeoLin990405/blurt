@@ -21,6 +21,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 import corpus_prior as _cp  # noqa: E402
 import dual_asr as _da  # noqa: E402
+import m4a_dual_asr as _m4a  # noqa: E402
 
 
 def _check_unsat(name: str, s: Solver) -> dict:
@@ -283,6 +284,30 @@ def verify_phonetic_collocational_coupling(mode: str) -> dict:
     return _check_unsat(f"H12_phonetic_collocational_coupling_{mode}", s)
 
 
+def verify_long_sentence_consensus_dilution(mode: str) -> dict:
+    """H13: Global similarity >= 0.92 on long sentences (N=100..400 chars) must NEVER skip Stage 2
+    when a localized burst (> CONSENSUS_MAX_SPAN_CHARS or > CONSENSUS_MAX_DIFFS) occurs."""
+    s = Solver()
+    from z3 import Bool
+    n_chars = Int("n_chars")
+    burst_chars = Int("burst_chars")
+    n_diffs = Int("n_diffs")
+    s.add(n_chars >= 100, n_chars <= 400, burst_chars >= 4, burst_chars <= 15, n_diffs >= 1, n_diffs <= 10)
+    # Global similarity (n_chars - burst_chars) / n_chars >= 0.92 holds on long sentences!
+    sim_ge_92 = (n_chars - burst_chars) * 100 >= 92 * n_chars
+
+    if mode == "v1":
+        # v1 bug: consensus checked ONLY global sim >= 0.92 (208 chars with 7-char garble -> sim=0.966 >= 0.92!)
+        consensus = sim_ge_92
+    else:
+        local_burst = Or(n_diffs > _m4a.CONSENSUS_MAX_DIFFS, burst_chars > _m4a.CONSENSUS_MAX_SPAN_CHARS)
+        consensus = And(sim_ge_92, Not(local_burst))
+
+    # Negation: a localized burst (>= 4 chars) on a long sentence still gets falsely labeled consensus=True
+    s.add(sim_ge_92, burst_chars > _m4a.CONSENSUS_MAX_SPAN_CHARS, consensus)
+    return _check_unsat(f"H13_long_sentence_consensus_dilution_{mode}", s)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["v1", "v2"], default="v2")
@@ -296,6 +321,7 @@ def main() -> int:
         verify_static_weighted_voting(args.mode),
         verify_anti_self_pollution(args.mode),
         verify_phonetic_collocational_coupling(args.mode),
+        verify_long_sentence_consensus_dilution(args.mode),
     ]
     all_ok = all(r["ok"] for r in results)
     print(json.dumps({"mode": args.mode, "ok": all_ok, "results": results}, ensure_ascii=False, indent=2))

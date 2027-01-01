@@ -47,6 +47,7 @@ _SECRET_RE = re.compile(
 
 _UNIT_KEY_RE = re.compile(r"^(?P<key>.+?)(?:-(?:second|third))?\.wav$", re.IGNORECASE)
 _LATIN_TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9._-]*")
+_DIGIT_RUN_RE = re.compile(r"\d+(?:\.\d+)?")
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "enabled": True,
@@ -260,6 +261,14 @@ def has_latin_divergence(dual: dict[str, Any] | None) -> bool:
     return _has_latin_divergence(dual)
 
 
+def has_numeric_divergence(dual: dict[str, Any] | None) -> bool:
+    """Public helper: True if any divergent span disagrees on an actual numeric value (e.g. '二十' vs '24').
+
+    Same-value format differences ('三五八八' vs '3588', 'N一百' vs 'N100') return False.
+    """
+    return _has_numeric_divergence(dual)
+
+
 def evaluate_local_three_way(
     stage1: dict[str, Any] | None,
     stage2_text: str,
@@ -267,12 +276,17 @@ def evaluate_local_three_way(
     agree_threshold: float = 0.90,
 ) -> dict[str, Any] | None:
     """When Stage-1 M4a diverged and Stage-2 MiniCPM-o re-listened, check if Stage-2 now converges
-    with EITHER M4a Track A or M4a Track B (local 2/3 majority -> Stage-3 cloud can still early-exit!)."""
+    with EITHER M4a Track A or M4a Track B (local 2/3 majority -> Stage-3 cloud can still early-exit!).
+
+    Preserves Stage-1 numeric conflicts (e.g. Track A '20年' vs Track B '24年') so Stage-3 Cloud ASR
+    still arbitrates high-stakes numeric disagreements unless blocked by privacy redlines.
+    """
     if not stage1 or not (stage2_text or "").strip():
         return None
     import dual_asr
     ta = str(stage1.get("track_a") or "").strip()
     tb = str(stage1.get("track_b") or "").strip()
+    s1_num_diff = _has_numeric_divergence(stage1.get("dual"))
     vlist = vocab if isinstance(vocab, list) else None
     best_dual: dict[str, Any] | None = None
     best_sim = -1.0
@@ -281,11 +295,13 @@ def evaluate_local_three_way(
             continue
         d = dual_asr.compare(cand, stage2_text, vocab=vlist, model="minicpm-o-omni")
         sim = float(d.get("similarity") or 0.0)
-        if d.get("second_accepted") and sim >= agree_threshold and not _has_latin_divergence(d):
+        if d.get("second_accepted") and sim >= agree_threshold and not _has_latin_divergence(d) and not _has_numeric_divergence(d) and not s1_num_diff:
             return {**d, "agreement": "high", "local_three_way_converged": True}
         if sim > best_sim:
             best_sim = sim
             best_dual = d
+    if best_dual is not None and s1_num_diff:
+        best_dual = {**best_dual, "numeric_divergence": True}
     return best_dual
 
 
@@ -324,6 +340,37 @@ def _has_latin_divergence(dual: dict[str, Any] | None) -> bool:
             continue
         for k in ("primary", "secondary", "tertiary", "second"):
             if _LATIN_TOKEN_RE.search(str(d.get(k) or "")):
+                return True
+    return False
+
+
+def _extract_normalized_numbers(text: str) -> list[str]:
+    if not text:
+        return []
+    try:
+        import dual_asr
+        norm = dual_asr._normalize_spoken_numbers(text)
+    except Exception:
+        norm = text
+    return _DIGIT_RUN_RE.findall(norm)
+
+
+def _has_numeric_divergence(dual: dict[str, Any] | None) -> bool:
+    """True if `dual` flagged `numeric_divergence` or any diff span has conflicting numeric values."""
+    if not isinstance(dual, dict):
+        return False
+    if dual.get("numeric_divergence"):
+        return True
+    for d in dual.get("diffs") or ():
+        if not isinstance(d, dict):
+            continue
+        p_nums = _extract_normalized_numbers(str(d.get("primary") or ""))
+        for k in ("secondary", "tertiary", "second"):
+            val = str(d.get(k) or "")
+            if not val:
+                continue
+            o_nums = _extract_normalized_numbers(val)
+            if (p_nums or o_nums) and p_nums != o_nums:
                 return True
     return False
 
@@ -390,12 +437,13 @@ def should_escalate_to_cloud(
     agree = str(dual.get("agreement") or "")
     threshold = float(s.get("agree_similarity") or 0.90)
     latin_diff = _has_latin_divergence(dual)
+    num_diff = _has_numeric_divergence(dual)
 
-    if dual.get("second_accepted") and sim >= threshold and not latin_diff and (agree in ("high", "exact") or sim >= 0.95):
+    if dual.get("second_accepted") and sim >= threshold and not latin_diff and not num_diff and (agree in ("high", "exact") or sim >= 0.95):
         return {
             "allow": False,
             "code": "local_agreed",
-            "reason": f"local dual-ASR agreed (sim={sim:.3f} >= {threshold:.2f}, no latin diff)",
+            "reason": f"local dual-ASR agreed (sim={sim:.3f} >= {threshold:.2f}, no latin/numeric diff)",
             "waited_ms": waited_ms,
             "local_similarity": round(sim, 4),
         }
@@ -403,7 +451,7 @@ def should_escalate_to_cloud(
     return {
         "allow": True,
         "code": "escalate_divergence",
-        "reason": f"local divergence (sim={sim:.3f}, agree={agree}, latin_diff={latin_diff})",
+        "reason": f"local divergence (sim={sim:.3f}, agree={agree}, latin_diff={latin_diff}, num_diff={num_diff})",
         "waited_ms": waited_ms,
         "local_similarity": round(sim, 4),
     }

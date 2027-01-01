@@ -299,3 +299,26 @@ def test_prop_phonetic_coupling_blocks_unrelated_high_delta_p(pair: tuple[str, s
     }
     res = cp.score_candidate(cand, left_context=lc, right_context=rc, primary_text=pri, app="Antigravity", profile=fake_prof)
     assert res["bonus"] == 0.0, f"Phonetically unrelated candidate {cand!r} hijacked {pri!r}: {res}"
+
+
+@settings(max_examples=80, deadline=None)
+@given(
+    n_a=st.integers(min_value=10, max_value=99),
+    n_b=st.integers(min_value=10, max_value=99),
+)
+def test_prop_numeric_divergence_detects_distinct_numbers_and_ignores_same(n_a: int, n_b: int) -> None:
+    """H14 live-code: Distinct numbers (e.g. 20 vs 24) ALWAYS flag has_numeric_divergence=True;
+    identical numeric values never falsely trigger it."""
+    d = {"diffs": [{"primary": str(n_a), "secondary": str(n_b)}]}
+    if n_a != n_b:
+        assert gate.has_numeric_divergence(d)
+    else:
+        assert not gate.has_numeric_divergence(d)
+
+
+@settings(max_examples=60, deadline=None)
+@given(span_len=st.integers(min_value=4, max_value=12))
+def test_prop_m4a_local_burst_blocks_consensus_dilution(span_len: int) -> None:
+    """H13 live-code: Any localized diff span > CONSENSUS_MAX_SPAN_CHARS triggers has_local_burst=True."""
+    d = {"diffs": [{"primary": "字" * span_len, "secondary": "词" * span_len}]}
+    assert m4a.has_local_burst(d)

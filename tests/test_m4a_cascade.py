@@ -268,6 +268,27 @@ class TestM4aFourStageCascade(unittest.TestCase):
         # 3. _has_latin_divergence catches Latin tokens in secondary ("secondary" key, not only "second")
         self.assertTrue(gate.has_latin_divergence({"diffs": [{"primary": "不乐", "secondary": "blurt"}]}))
 
+    def test_long_sentence_local_burst_and_numeric_conflict_prevent_premature_early_exit(self) -> None:
+        import dual_asr
+        # 1. Real 12:23:17 WIN0: 208-char sentence with sim=0.9412 but localized 7-char garble ("你的方向你" vs "你才发现你")
+        ta = "那很简单，其实最后底层逻辑变成什么东西，就变成一个点。当你所有的东西都变成一个问题的时候，其实人类的学科就可以通过AI不断的串通。你在使用AI的过程中，你还要不断的去学习，然后把你的知识面彻底扩大之后，你的方向，你这活是为了问题去学东西，而不是学的东西去解决问题。"
+        tb = "那很简单，其实最后解一下逻辑变成什么东西，就变成一个点。当你所有的东西都变成一个问题的时候，其实人类的学科就可以通过AI不断的串通。你在使用AI的过程中，你还要不断的去学习，然后把你的知识面彻底扩大之后，你才发现你最后是为了问题去学东西，而不是学的东西去解决问题。"
+        d = dual_asr.compare(ta, tb)
+        self.assertTrue(m4a.has_local_burst(d))
+
+        # 2. Real 12:23:17 WIN1: "二十" (20) vs "要24" (24) -> numeric conflict detected, while "三五八八" vs "3588" is NOT a conflict
+        d_num = dual_asr.compare("这学法是不一样的。我二十年已经体验过这种心流了。", "这学法是不一样的，我要24年已经体验过这种心流了。")
+        self.assertTrue(gate.has_numeric_divergence(d_num))
+        d_same = dual_asr.compare("我家里那个三五八八跑软路由", "我家里那个3588跑软路由")
+        self.assertFalse(gate.has_numeric_divergence(d_same))
+
+        # 3. evaluate_local_three_way preserves Stage-1 numeric conflict instead of suppressing Stage-3 cloud escalation
+        s1 = {"track_a": "我二十年已经体验过这种心流了。", "track_b": "我要24年已经体验过这种心流了。", "dual": d_num}
+        three = gate.evaluate_local_three_way(s1, "我二十年已经体验过这种心流了。")
+        assert three is not None
+        self.assertNotIn("local_three_way_converged", three)
+        self.assertTrue(gate.has_numeric_divergence(three))
+
 
 if __name__ == "__main__":
     unittest.main()
