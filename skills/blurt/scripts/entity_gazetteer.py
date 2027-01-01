@@ -335,7 +335,10 @@ def match_for_dictation(
                 score += 4
         elif k in low_raw:
             score += 4
-        elif _CJK_RE.search(term) and len(term) >= 2 and (span := vocab.sounds_in(term, raw)):
+        elif _CJK_RE.search(term) and len(term) >= 3 and (span := vocab.sounds_in(term, raw)):
+            # Only 3+ CJK-char proper nouns use automatic fuzzy soft-pinyin matching.
+            # 2-char CJK proper nouns (e.g. 蔚来/未来, 海思/还是, 智己/自己, 教父/交付, 徐克/许可)
+            # collide heavily with everyday Chinese words and must match via exact spelling or explicit sounds_like.
             score += 8
             if span != term:
                 matched_span = matched_span or span

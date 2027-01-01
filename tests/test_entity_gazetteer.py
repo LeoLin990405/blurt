@@ -92,6 +92,38 @@ class TestEntityGazetteer(unittest.TestCase):
         self.assertEqual(eg.match_for_dictation("他不是也搞了一些什么strata呀"), [])
         self.assertEqual(polish.clean_output("我也搞不懂。  但是呢"), "我也搞不懂。 但是呢")
 
+    def test_full_corpus_audit_entities_and_spelled_acronym_guard(self) -> None:
+        import polish
+        with tempfile.TemporaryDirectory() as td:
+            gp = eg.ensure_gazetteer(Path(td) / "entity_gazetteer.json")
+            for sentence, want in [
+                ("HA500 往金 HA 上面传", "Gen8"),
+                ("包裹为南卡斯特大学学术竞赛纪念徽章", "兰卡斯特大学"),
+                ("比如说 N5 它的配置是什么，安布图 Linux 它的配置是什么", "M5"),
+                ("比如说 N5 它的配置是什么，安布图 Linux 它的配置是什么", "Ubuntu"),
+                ("像千问这种小模型就扔到 N4 上面去", "M4"),
+                ("一个是那个 stopic 之前开源那个代码", "Anthropic"),
+                ("在那个幽灵小虎那里有一个 USB 插口", "幽灵峡谷"),
+                ("上到那个小宝纳斯的主板上面，插到 N 三点五五上面", "小白 NAS"),
+                ("上到那个小宝纳斯的主板上面，插到 N 三点五五上面", "N305"),
+            ]:
+                hits = [h["term"] for h in eg.match_for_dictation(sentence, path=gp)]
+                self.assertIn(want, hits, f"Expected {want!r} in {hits} for {sentence!r}")
+        # #338 regression: splitting spelled-out acronyms must NOT trip local guard script_swap
+        raw338 = "对了，你要按照 S D D T D D A I D D 啊 E D D 这些东西来做，然后按照模块化来去拆。"
+        out338 = "对了，你要按照 SDD、TDD、AIDD、EDD 这些东西来做，然后按照模块化来拆。"
+        self.assertTrue(polish.guard(raw338, out338)["pass"])
+
+    def test_two_char_cjk_brands_never_hijack_everyday_homophones(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            gp = eg.ensure_gazetteer(Path(td) / "entity_gazetteer.json")
+            # Everyday 2-char Chinese words that share soft-pinyin with 2-char brands/names:
+            # 未来(蔚来), 还是(海思), 自己(智己), 交付(教父), 许可(徐克), 全职(全志), 即可(即刻/极氪), 降温(姜文), 立案(李安)
+            sentence = "在未来我还是自己全职把项目交付即可，不需要许可，降温了去立案"
+            hits = [h["term"] for h in eg.match_for_dictation(sentence, path=gp)]
+            for forbidden in ("蔚来", "海思", "智己", "教父", "徐克", "全志", "即刻", "极氪", "姜文", "李安"):
+                self.assertNotIn(forbidden, hits, f"False 2-char CJK hijack {forbidden!r} on {sentence!r}")
+
     def test_online_lookup_respects_privacy_gate_and_caches_locally(self) -> None:
         with mock.patch("urllib.request.urlopen") as m_open:
             self.assertEqual(eg.lookup_online_entity("Anthropic", app="1Password"), [])

@@ -52,7 +52,11 @@
         "安索皮克",
         "H Topik",
         "H topic",
-        "H T O P I C"
+        "H T O P I C",
+        "stopic",
+        "h topic",
+        "Extopic",
+        "extopic"
       ],
       "source": "seed"
     },
@@ -458,7 +462,8 @@
       "category": "ai_llm",
       "sounds_like": [
         "mini max",
-        "稀宇科技"
+        "稀宇科技",
+        "Mini Max"
       ],
       "source": "seed"
     },
@@ -1260,7 +1265,8 @@
       "term": "瑞芯微",
       "category": "hardware",
       "sounds_like": [
-        "Rockchip"
+        "Rockchip",
+        "瑞星微"
       ],
       "source": "seed"
     },
@@ -1268,7 +1274,9 @@
       "term": "RK3588",
       "category": "hardware",
       "sounds_like": [
-        "r k 3588"
+        "r k 3588",
+        "RK 三五八八",
+        "三五八八"
       ],
       "source": "seed"
     },
@@ -1501,7 +1509,10 @@
       "term": "幽灵峡谷",
       "category": "hardware",
       "sounds_like": [
-        "NUC"
+        "NUC",
+        "幽灵小虎",
+        "幽灵下谷",
+        "幽灵瞎谷"
       ],
       "source": "seed"
     },
@@ -1614,7 +1625,8 @@
       "category": "hardware",
       "sounds_like": [
         "fnOS",
-        "飞牛OS"
+        "飞牛OS",
+        "飞流"
       ],
       "source": "seed"
     },
@@ -2621,7 +2633,8 @@
         "Es",
         "一休",
         "伊修",
-        "一宿"
+        "一宿",
+        "衣袖"
       ],
       "source": "seed"
     },
@@ -3841,7 +3854,9 @@
       "category": "university",
       "sounds_like": [
         "蓝卡斯特大学",
-        "兰卡斯特"
+        "兰卡斯特",
+        "南卡斯特大学",
+        "南卡斯特"
       ],
       "source": "seed"
     },
@@ -3849,7 +3864,8 @@
       "term": "兰卡",
       "category": "university",
       "sounds_like": [
-        "蓝卡"
+        "蓝卡",
+        "南卡"
       ],
       "source": "seed"
     },
@@ -5348,7 +5364,187 @@
         "HomeLab O S",
         "Homelab OS",
         "后来把os",
-        "home lab os"
+        "home lab os",
+        "轰到 O S"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Ubuntu",
+      "category": "tech",
+      "sounds_like": [
+        "安布图",
+        "乌班图",
+        "乌邦图"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "memfw",
+      "category": "tech",
+      "sounds_like": [
+        "N E M F W",
+        "NEMFW",
+        "AMFW",
+        "MFW"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "CrossDesk",
+      "category": "tech",
+      "sounds_like": [
+        "cross desk",
+        "克罗斯"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Touch ID",
+      "category": "hardware",
+      "sounds_like": [
+        "他取 ID"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Benchmark",
+      "category": "tech",
+      "sounds_like": [
+        "Bench Mark",
+        "bench mark"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "RK3399",
+      "category": "hardware",
+      "sounds_like": [
+        "r k 3399",
+        "RK 三三九九"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Gen8",
+      "category": "hardware",
+      "sounds_like": [
+        "金 HA",
+        "金HA",
+        "金八",
+        "金8"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "HA500",
+      "category": "hardware",
+      "sounds_like": [
+        "H A 500",
+        "HA 五百"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "N305",
+      "category": "hardware",
+      "sounds_like": [
+        "N3.5",
+        "N 三点五",
+        "N 三点五五",
+        "N3.5.5",
+        "n 三点五",
+        "恩三零五"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "N100",
+      "category": "hardware",
+      "sounds_like": [
+        "N 一百",
+        "恩一百"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "N150",
+      "category": "hardware",
+      "sounds_like": [
+        "N 一百五"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "R4S",
+      "category": "hardware",
+      "sounds_like": [
+        "R 4 S",
+        "阿尔法斯"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "NUC",
+      "category": "hardware",
+      "sounds_like": [
+        "N U C"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "M720q",
+      "category": "hardware",
+      "sounds_like": [
+        "N720",
+        "M720"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "M750q",
+      "category": "hardware",
+      "sounds_like": [
+        "N750",
+        "M750"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "M5",
+      "category": "hardware",
+      "sounds_like": [
+        "N5"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "M4",
+      "category": "hardware",
+      "sounds_like": [
+        "N4",
+        "M四"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "M4a",
+      "category": "hardware",
+      "sounds_like": [
+        "N4a",
+        "M四a",
+        "M四A",
+        "M4 a"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "小白 NAS",
+      "category": "hardware",
+      "sounds_like": [
+        "小宝纳斯",
+        "小宝拉池",
+        "小白纳斯"
       ],
       "source": "seed"
     }

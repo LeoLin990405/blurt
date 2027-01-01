@@ -312,7 +312,9 @@ def guard(raw: str, out: str, allowed: set[str] | None = None, terms: list[str] 
         lost_latin = [u for u in lost_latin if not any(vocab.similar(u, a) for a in novel_allowed if a.isascii())]
     lost_cjk = [u for u in set(core_u) if cjk.match(u) and u not in out_set]
     novel_cjk = [u for u in novel if cjk.match(u)]
-    novel_latin = [u for u in novel if u.isascii()]
+    raw_latin_joined = " ".join(u for u in raw_u if u.isascii() and u.isalpha())
+    # Splitting a spelled-out acronym run (e.g. "S D D T D D A I D D" -> "SDD、TDD、AIDD") is not translation
+    novel_latin = [u for u in novel if u.isascii() and not (len(u) >= 2 and u in raw_latin_joined)]
     if (lost_latin and len(novel_cjk) >= 2) or (len(lost_cjk) >= 2 and len(novel_latin) >= 2):
         # counted over the whole take, a long mixed one always has an English filler left out somewhere and a 的 or
         # 了 added somewhere else: past TRANSLATED_SPAN units a translation is the two in the same place — what was
