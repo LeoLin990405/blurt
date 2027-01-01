@@ -2321,7 +2321,7 @@ def cloud_polish(text: str, terms: list | None, context: dict | str | None, vari
                     estimated_vram_gb=sel.get("estimatedVramGb") or 20,
                     owner="blurt",
                     workload=sel.get("workload") or "interactive",
-                    wait_ms=0,
+                    wait_ms=1500,
                 ) as lease:
                     if lease.get("busy"):
                         res.update(fell_back=True, reason="homelab_lease_busy", error=str(lease.get("reason") or "lease_busy")[:200])
