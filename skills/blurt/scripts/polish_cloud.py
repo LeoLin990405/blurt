@@ -34,6 +34,11 @@ try:
 except ImportError:
     _vocab_ontology = None
 
+try:
+    import entity_gazetteer as _entity_gazetteer
+except ImportError:
+    _entity_gazetteer = None
+
 PRESETS = {
     # DeepSeek's Flash with thinking off: the measured default (median 0.95 s, p90 2.1 s from Beijing)
     "deepseek": {"base_url": "https://api.deepseek.com", "model": "deepseek-flash", "protocol": "openai"},
@@ -163,17 +168,8 @@ def settings(cloud: dict | None) -> dict:
 def user_message(text: str, terms: list[str], context: dict | None, variant: str | None) -> str:
     ctx = context if isinstance(context, dict) else {}
     lines = []
-    if terms:
-        lines.append("Words: " + ", ".join(terms))
     app = " ".join(str(ctx.get("app") or "").split())[:40]
-    if app or variant:
-        note = {"chat": " (a chat message: keep its tone)",
-                "terminal": " (a terminal: a shell command stays a command, in lower case with no full stop)"}.get(variant or "", "")
-        lines.append("App: " + (app or "—") + note)
     recent = [" ".join(str(r).split())[:RECENT_CHARS] for r in (ctx.get("recent") or [])[-RECENT_N:] if str(r).strip()]
-    if recent:
-        lines.append("Recent dictations:")
-        lines += ["- " + r for r in recent]
     near = ""
     if any(ctx.get(k) for k in ("before", "after", "selection")):
         before = " ".join(str(ctx.get("before") or "").split())[-NEAR_CHARS:]
@@ -181,9 +177,30 @@ def user_message(text: str, terms: list[str], context: dict | None, variant: str
         # the dictation's own text so far is the turn before; the field's text before it, only when nothing was
         # dictated yet
         near = ((before if not ctx.get("dictated") else "") + " ▮ " + after).strip()
+    ctx_blob = " ".join(recent + ([near] if near else []))
+    merged_terms = list(terms or [])
+    if _entity_gazetteer is not None:
+        try:
+            seen_low = {t.lower() for t in merged_terms}
+            for ent in _entity_gazetteer.match_for_dictation(text, ctx_blob, existing_terms=merged_terms, limit=10):
+                et = str(ent.get("term") or "").strip()
+                if et and et.lower() not in seen_low:
+                    seen_low.add(et.lower())
+                    merged_terms.append(et)
+        except Exception:
+            pass
+    if merged_terms:
+        lines.append("Words: " + ", ".join(merged_terms))
+    if app or variant:
+        note = {"chat": " (a chat message: keep its tone)",
+                "terminal": " (a terminal: a shell command stays a command, in lower case with no full stop)"}.get(variant or "", "")
+        lines.append("App: " + (app or "—") + note)
+    if recent:
+        lines.append("Recent dictations:")
+        lines += ["- " + r for r in recent]
     if near and near != "▮":
         lines.append("Near the cursor: " + near)
-    second, third, dual = multi_check(text, terms, ctx)
+    second, third, dual = multi_check(text, merged_terms, ctx)
     if second or third:
         if hint := dual_asr.format_prompt_hint(dual):
             lines.append(hint)
@@ -193,7 +210,6 @@ def user_message(text: str, terms: list[str], context: dict | None, variant: str
         else:
             lines.append("Also heard: " + (second or third))
     if _vocab_ontology is not None:
-        ctx_blob = " ".join(recent + ([near] if near else []))
         if phints := _vocab_ontology.pronoun_hints(text, ctx_blob):
             lines.append("Pronoun hints: " + ", ".join(phints))
     lines.append("Dictation: " + text)

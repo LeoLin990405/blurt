@@ -1780,6 +1780,16 @@ class Engine:
         vapp = str(context.get("app") or "") if isinstance(context, dict) else ""
         use = vocab.ranked(vocab.relevant(all_terms, raw, vctx), raw, vctx, app=vapp)
         try:
+            import entity_gazetteer as _eg
+            seen_u = {t["term"].lower() for t in use if t.get("term")}
+            for ent in _eg.match_for_dictation(raw, vctx, existing_terms=list(seen_u), limit=8):
+                et = str(ent.get("term") or "").strip()
+                if et and et.lower() not in seen_u:
+                    seen_u.add(et.lower())
+                    use.append({"term": et, "sounds_like": list(ent.get("sounds_like") or []), "hits": 0, "source": "gazetteer"})
+        except Exception:
+            pass
+        try:
             self._ready(res, model_id)
             # the deadline starts once the model is loaded: a load never counts against the polish timeout
             reply, cut = self.generate(raw, time.time() + timeout, use, context, "light", variant)

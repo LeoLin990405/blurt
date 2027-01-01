@@ -29,6 +29,16 @@ final class DictationHurryTests: XCTestCase {
         XCTAssertEqual(step(h, 30, can: false), .wait)
     }
 
+    func testRaisedLimitAlsoExtendsStandbyDeadline() {
+        let h = DictationHurry(limit: 25.0, listAsked: false, cloud: true, seconds: 30)
+        XCTAssertEqual(h.standbyType, 15.0, accuracy: 1e-9)
+        XCTAssertEqual(h.standby, 13.5, accuracy: 1e-9)
+        // At 6 s (long M4a dual-ASR take), must keep waiting instead of aborting to Apple Speech
+        XCTAssertEqual(step(h, 6.0, asked: true, in: true), .wait)
+        XCTAssertEqual(step(h, 13.5, asked: false, in: false), .startStandby)
+        XCTAssertEqual(step(h, 15.0, asked: true, in: true), .typeStandby)
+    }
+
     func testTheMachineIsKeptWithTheTake() throws {
         var m = DictationMachine.now()
         XCTAssertNotNil(m.memory)

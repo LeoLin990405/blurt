@@ -20,7 +20,15 @@ public struct DictationHurry: Equatable, Sendable {
     /// take at once, and grows with it (DeepSeek: ~4 ms a character). `extraASR`: extra seconds for local secondary
     /// and/or parallel cloud tertiary ASR before polish starts, so polish is never aborted mid-flight at the default 3 s.
     public init(limit: Double? = nil, listAsked: Bool, cloud: Bool, seconds: Double, extraASR: Double = 0) {
-        if let l = limit { type = l }
+        if let l = limit {
+            type = l
+            // When the user explicitly raises type_by_ms past the 3.5 s default, also extend the
+            // Apple Speech standby cutoff so long local/M4a dual-ASR takes are not aborted mid-flight.
+            if l > standbyType {
+                standbyType = min(l, 15.0)
+                standby = max(standby, standbyType - 1.5)
+            }
+        }
         if listAsked { type += 1.5 }
         if extraASR > 0 { type += extraASR }
         // ~4 characters a second of speech
