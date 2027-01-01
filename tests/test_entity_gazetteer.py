@@ -81,6 +81,17 @@ class TestEntityGazetteer(unittest.TestCase):
         self.assertIn('"节约新城" → 阶跃星辰', msg)
         self.assertNotIn("OpenClaw", msg)
 
+    def test_spelled_out_brand_and_homelab_os_match_and_clean_output_collapses_double_spaces(self) -> None:
+        import polish
+        hits1 = eg.match_for_dictation("而不是让 H T O P I C 这种公司垄断人类知识")
+        self.assertIn("Anthropic", [h["term"] for h in hits1])
+        hits2 = eg.match_for_dictation("在 HomeLab 二 S 上全部更新一遍")
+        self.assertIn("HomeLab OS", [h["term"] for h in hits2])
+        # Common English words like Super / strata must NEVER fuzzy-match unrelated brands like Whisper
+        self.assertEqual(eg.match_for_dictation("Super在那个Mac上面是哪个键？"), [])
+        self.assertEqual(eg.match_for_dictation("他不是也搞了一些什么strata呀"), [])
+        self.assertEqual(polish.clean_output("我也搞不懂。  但是呢"), "我也搞不懂。 但是呢")
+
     def test_online_lookup_respects_privacy_gate_and_caches_locally(self) -> None:
         with mock.patch("urllib.request.urlopen") as m_open:
             self.assertEqual(eg.lookup_online_entity("Anthropic", app="1Password"), [])

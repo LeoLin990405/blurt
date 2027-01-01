@@ -38,6 +38,8 @@ except ImportError:
 
 _CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
 _WORD_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+-]*")
+_SPELLED_RE = re.compile(r"(?<![A-Za-z])[A-Za-z](?:[ \t]+[A-Za-z]){2,}(?![A-Za-z])")
+_SHORT_PAIR_RE = re.compile(r"(?<![A-Za-z])([A-Za-z]{1,2})[ \t]+([A-Za-z]{3,})(?![A-Za-z])")
 _SEED_FILE = Path(__file__).resolve().parent / "entity_gazetteer_seed.json"
 
 _CACHE_MTIME: float = -1.0
@@ -201,6 +203,46 @@ def load_gazetteer(path: Path | None = None) -> list[dict[str, Any]]:
     return _load_index(path).entries
 
 
+_COMMON_ASCII_WORDS = frozenset({
+    "super", "shift", "enter", "space", "control", "option", "command", "escape", "delete", "return",
+    "click", "check", "model", "audio", "video", "image", "server", "client", "build", "debug", "error",
+    "cloud", "local", "proxy", "cache", "memory", "agent", "skill", "script", "branch", "commit", "merge",
+    "deploy", "config", "status", "update", "install", "table", "index", "query", "search", "filter",
+    "limit", "timeout", "format", "style", "light", "heavy", "power", "speed", "score", "level", "point",
+    "order", "price", "money", "share", "value", "paper", "study", "notes", "movie", "music", "phone",
+    "email", "login", "token", "admin", "owner", "group", "world", "smart", "ultra", "hyper", "micro",
+    "macro", "multi", "extra", "inner", "outer", "upper", "lower", "first", "second", "third", "final",
+    "total", "other", "about", "after", "under", "above", "again", "still", "where", "which", "while",
+    "their", "there", "these", "those", "think", "thing", "start", "close", "write", "print", "clean",
+    "focus", "reset", "retry", "abort", "valid", "empty", "match", "count", "ratio", "scale", "graph",
+    "chart", "panel", "sheet", "frame", "layer", "stage", "track", "voice", "sound", "field", "plain",
+    "fresh", "quick", "short", "small", "large", "great", "right", "wrong", "happy", "sorry", "thank",
+    "hello", "please", "strata", "infer", "bench", "benchmark", "daemon",
+})
+
+
+def _strict_latin_fuzzy(w: str, k: str, *, is_collapsed: bool = False) -> bool:
+    """Tight Latin fuzzy matcher preventing false hits like super -> Whisper."""
+    if not is_collapsed and w in _COMMON_ASCII_WORDS:
+        return False
+    if len(w) < 5 or len(k) < 5:
+        return False
+    if not is_collapsed and w[0] != k[0]:
+        return False
+    # Levenshtein distance
+    m, n = len(w), len(k)
+    if abs(m - n) > 2:
+        return False
+    prev = list(range(n + 1))
+    for i, ca in enumerate(w, 1):
+        cur = [i] + [0] * n
+        for j, cb in enumerate(k, 1):
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb))
+        prev = cur
+    dist = prev[n]
+    return dist <= 2 and (dist / max(m, n)) <= 0.30
+
+
 def _alias_matches_raw(alias: str, raw: str, low_raw: str, raw_words: list[str]) -> bool:
     al = alias.strip()
     if not al:
@@ -229,6 +271,20 @@ def match_for_dictation(
     low_raw = raw.lower()
     low_ctx = (context or "").lower()
     raw_words = [w.lower() for w in _WORD_RE.findall(raw)]
+    # Capture spelled-out single letters (e.g. "H T O P I C" -> "htopic") and split-initial pairs ("H Topik" -> "htopik")
+    collapsed_spans: dict[str, str] = {}
+    for m in _SPELLED_RE.finditer(raw):
+        joined = re.sub(r"\s+", "", m.group(0)).lower()
+        if len(joined) >= 4:
+            collapsed_spans[joined] = m.group(0)
+            if joined not in raw_words:
+                raw_words.append(joined)
+    for m in _SHORT_PAIR_RE.finditer(raw):
+        joined = (m.group(1) + m.group(2)).lower()
+        if len(joined) >= 4:
+            collapsed_spans[joined] = m.group(0)
+            if joined not in raw_words:
+                raw_words.append(joined)
     existing_low = {str(t).strip().lower() for t in (existing_terms or []) if str(t).strip()}
 
     # O(sentence_len) candidate pre-selection via inverted soft-pinyin bigram & Latin token indices
@@ -283,12 +339,12 @@ def match_for_dictation(
             score += 8
             if span != term:
                 matched_span = matched_span or span
-        elif not _CJK_RE.search(term) and len(k) >= 4:
+        elif not _CJK_RE.search(term) and len(k) >= 5:
             for w in raw_words:
-                if len(w) >= 4 and w not in exact_words and vocab.similar(w, k):
+                if w not in exact_words and _strict_latin_fuzzy(w, k, is_collapsed=(w in collapsed_spans)):
                     score += 6
                     if w != k:
-                        matched_span = matched_span or w
+                        matched_span = matched_span or collapsed_spans.get(w, w)
                     break
 
         if score <= 0:

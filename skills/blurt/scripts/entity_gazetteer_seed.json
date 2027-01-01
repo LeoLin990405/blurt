@@ -49,7 +49,10 @@
       "category": "ai_llm",
       "sounds_like": [
         "安索匹克",
-        "安索皮克"
+        "安索皮克",
+        "H Topik",
+        "H topic",
+        "H T O P I C"
       ],
       "source": "seed"
     },
@@ -5334,6 +5337,19 @@
       "term": "陈丹青",
       "category": "person",
       "sounds_like": [],
+      "source": "seed"
+    },
+    {
+      "term": "HomeLab OS",
+      "category": "tech",
+      "sounds_like": [
+        "HomeLab 二 S",
+        "HomeLab 2S",
+        "HomeLab O S",
+        "Homelab OS",
+        "后来把os",
+        "home lab os"
+      ],
       "source": "seed"
     }
   ]

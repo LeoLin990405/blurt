@@ -139,6 +139,68 @@ def _get_or_create_unit(unit_key: str) -> dict[str, Any]:
         return rec
 
 
+def _stage1_bridge_path() -> Path:
+    return _blurt_home() / "run" / "stage1-trackb.json"
+
+
+def _persist_stage1_track_b(track_a: str, track_b: str, *, ttl_s: float = 45.0) -> None:
+    """Persist a tiny 45s-TTL ring buffer so polish-serve (separate process) can access M4a Track B."""
+    ta = " ".join((track_a or "").split())
+    tb = " ".join((track_b or "").split())
+    if not ta or not tb or ta == tb:
+        return
+    p = _stage1_bridge_path()
+    now = time.time()
+    entries: list[dict[str, Any]] = []
+    if p.is_file():
+        try:
+            doc = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(doc, list):
+                entries = [e for e in doc if isinstance(e, dict) and now - float(e.get("ts") or 0) <= ttl_s]
+        except (OSError, ValueError):
+            entries = []
+    entries = [e for e in entries if e.get("track_a") != ta][-4:]
+    entries.append({"ts": round(now, 3), "track_a": ta, "track_b": tb})
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(entries, ensure_ascii=False), encoding="utf-8")
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
+        os.replace(tmp, p)
+    except OSError:
+        pass
+
+
+def lookup_stage1_track_b(raw_text: str, *, max_age_s: float = 45.0) -> str:
+    """Return recent M4a Track B transcript matching `raw_text` (or empty string if none/expired)."""
+    raw_norm = " ".join((raw_text or "").split())
+    if not raw_norm:
+        return ""
+    p = _stage1_bridge_path()
+    if not p.is_file():
+        return ""
+    try:
+        entries = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(entries, list):
+        return ""
+    now = time.time()
+    for e in reversed(entries):
+        if not isinstance(e, dict):
+            continue
+        if now - float(e.get("ts") or 0) > max_age_s:
+            continue
+        ta = str(e.get("track_a") or "")
+        tb = str(e.get("track_b") or "")
+        if ta and tb and ta == raw_norm:
+            return tb
+    return ""
+
+
 def record_stage1_dual(
     wav_path: str | Path | None,
     *,
@@ -178,6 +240,8 @@ def record_stage1_dual(
                 "model": f"{node}-dual-consensus",
             }
             rec["done"].set()
+    if track_b and not consensus:
+        _persist_stage1_track_b(track_a or best_text, track_b)
 
 
 def get_stage1_dual(wav_path: str | Path | None) -> dict[str, Any] | None:

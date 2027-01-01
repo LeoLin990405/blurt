@@ -211,6 +211,47 @@ class TestM4aFourStageCascade(unittest.TestCase):
         self.assertIn("serve_loading(True)", window)
         self.assertIn("serve_loading(False)", window)
 
+    def test_m4a_strips_sil_token_and_persists_track_b_bridge_for_polish(self) -> None:
+        import os
+        import polish_cloud
+        # 1. /sil silence token stripped cleanly -> returns ok=True with empty text
+        def sil_handler(_path, _data):
+            return {
+                "ok": True, "node": "m4a", "audio_sec": 0.98,
+                "track_a": {"model": "Qwen3-ASR-1.7B-4bit", "text": "", "latency_ms": 0},
+                "track_b": {"model": "Fun-ASR-Nano-2512-int8", "text": "/sil", "latency_ms": 0},
+                "similarity": 1.0, "consensus": True, "threshold": 0.92,
+                "best_text": "/sil", "total_ms": 10,
+            }
+
+        with _MockM4aServer(sil_handler) as srv, tempfile.TemporaryDirectory() as td:
+            wav = Path(td) / "d-sil-w0.wav"
+            wav.write_bytes(b"RIFF" + b"\x00" * 64)
+            with mock.patch.dict("os.environ", {"BLURT_M4A_ASR_URL": srv.url, "BLURT_HOME": td}):
+                r = m4a.try_stage1(wav, language="zh")
+            assert r is not None
+            self.assertTrue(r["ok"])
+            self.assertEqual(r["text"], "")
+
+        # 2. Divergent Stage-1 Track B persists cross-process bridge and feeds polish_cloud.multi_check
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.dict("os.environ", {"BLURT_HOME": td}):
+                gate.record_stage1_dual(
+                    Path(td) / "d-bridge-w0.wav",
+                    track_a="然后在 HomeLab 二 S 上全部更新一遍。",
+                    track_b="然后在 HomeLab OS 上全部更新一遍。",
+                    best_text="然后在 HomeLab 二 S 上全部更新一遍。",
+                    similarity=0.88,
+                    consensus=False,
+                )
+                sec, ter, dual = polish_cloud.multi_check(
+                    "然后在 HomeLab 二 S 上全部更新一遍。",
+                    ["HomeLab OS"],
+                    {"second": "然后在后来把 os 上全部更新一遍。"},
+                )
+                self.assertIn("HomeLab OS", ter)
+                assert dual is not None and dual.get("second_accepted") and dual.get("third_accepted")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -39,6 +39,11 @@ try:
 except ImportError:
     _entity_gazetteer = None
 
+try:
+    import cloud_privacy_gate as _privacy_gate
+except ImportError:
+    _privacy_gate = None
+
 PRESETS = {
     # DeepSeek's Flash with thinking off: the measured default (median 0.95 s, p90 2.1 s from Beijing)
     "deepseek": {"base_url": "https://api.deepseek.com", "model": "deepseek-flash", "protocol": "openai"},
@@ -58,11 +63,11 @@ LIGHT = """You turn what a speech recognizer typed while someone was dictating i
 The recognizer is a small on-device model. It mishears words — homophones, product and company names, English words said inside Chinese — puts a full stop wherever the speaker paused to think, and keeps every filler, restart and repetition.
 
 Do:
-1. Fix misheard words. Work out what was meant from the sentence, the speaker's word list, their recent dictations, the app it goes into and what you know (products, companies, technical terms). Typical: 全中 → 权重 when the talk is about model training, 瑞克特 → React, 迪普西克 → DeepSeek, 飞书的群公高 → 群公告, a product name heard as a similar-sounding everyday word when the recent dictations are about that product. Only replace a word when what the recognizer heard actually sounds or looks like the replacement (similar pronunciation, pinyin, spelling, or a known alias); never swap a word for an unrelated name from Words:, App:, or Recent dictations: just because it fits the topic, and never overwrite an already valid common acronym or short English word (e.g. PPT, PDF, URL, CPU, GPU, UI, C, Go) with a different entry from Words: (e.g. PR, Claude). A word that may well be what was said stays.
+1. Fix misheard words. Work out what was meant from the sentence, the speaker's word list, their recent dictations, the app it goes into and what you know (products, companies, technical terms). Typical: 全中 → 权重 when the talk is about model training, 瑞克特 → React, 迪普西克 → DeepSeek, 飞书的群公高 → 群公告, 功能验 → 功能页, a product name heard as a similar-sounding everyday word when the recent dictations are about that product. Only replace a word when what the recognizer heard actually sounds or looks like the replacement (similar pronunciation, pinyin, spelling, or a known alias); never swap a word for an unrelated name from Words:, App:, or Recent dictations: just because it fits the topic, NEVER overwrite an already valid, clearly spelled English/technical word, key name, or project identifier (e.g. Super, Shift, Ctrl, Meta, strata, dp infer, PPT, PDF, URL, CPU, GPU, UI, C, Go) with a different English word (e.g. Super → Shift, strata → SATA, dp infer → DP info, PPT → PR) just because the other word is more common. A word that may well be what was said stays.
 2. Punctuate by meaning, not by pauses: no full stop or comma in the middle of a phrase just because the speaker stopped to think.
-3. Leave out what was only thinking aloud: fillers (嗯, 呃, 啊 as a pause, 那个, 就是说, um, uh, you know), stutters, words said twice, a sentence started and immediately restarted. When the speaker corrects themselves (不是…是…, 哦不, I mean), keep only the corrected version.
-4. Keep everything that was meant: every point, condition, example, name, number, aside and the speaker's own phrasing and tone (humour, 口语, 吧/啊/呢 in chat). Don't summarize, shorten what was meant, reorder, or add anything.
-5. Write numbers in digits where a writer would — versions, amounts, durations, sizes, model names, AND digit-by-digit spoken sequences (where 幺 = 1, 零/〇 = 0) such as IPv4 addresses, ports, phone/ID/order numbers, and device codes (二点三点五 → 2.3.5, 七十B → 70B, 端口八零八零 → 端口 8080, 幺九二点幺六八点幺零幺点幺九幺冒号八零八零 or 幺九二幺六八幺零幺点幺九幺点八零八零 → 192.168.101.191:8080, 一三八零零一三八零零零 → 13800138000); keep numerals inside idiomatic Chinese words (一下, 一起, 三言两语). English terms, product names and code stay in English; mixed Chinese and English stays mixed, with a space between them.
+3. Leave out what was only thinking aloud: fillers (嗯, 呃, 啊 as a pause, 那个, 就是说, um, uh, you know), stutters (including single-character Chinese stutters like 发发个 → 发个, 吃吃顿 → 吃顿, 一一个 → 一个), words said twice, a sentence started and immediately restarted. When the speaker corrects themselves (不是…是…, 哦不, I mean), keep only the corrected version.
+4. Keep everything that was meant: every point, condition, example, name, number, adverb (e.g. 慢慢, 一切), aside and the speaker's own phrasing and tone (humour, 口语, 吧/啊/呢 in chat). Never unnecessarily swap demonstratives or quantifiers (这个 ↔ 那个, 一下 ↔ 一遍). Don't summarize, shorten what was meant, reorder, or add anything.
+5. Write numbers in digits where a writer would — versions, percentages (百分之十到百分之二十五 → 10% 到 25%, 百分之九十五 → 95%), amounts, durations, sizes, model names, AND digit-by-digit spoken sequences (where 幺 = 1, 零/〇 = 0) such as IPv4 addresses, ports, phone/ID/order numbers, and device codes (二点三点五 → 2.3.5, 七十B → 70B, 端口八零八零 → 端口 8080, 幺九二点幺六八点幺零幺点幺九幺冒号八零八零 or 幺九二幺六八幺零幺点幺九幺点八零八零 → 192.168.101.191:8080, 一三八零零一三八零零零 → 13800138000); keep numerals inside idiomatic Chinese words (一下, 一起, 三言两语). English terms, product names and code stay in English; mixed Chinese and English stays mixed, with a space between them.
 6. In a long dictation, start a new paragraph when the speaker moves to a new point.
 7. Use both the preceding and following context of each sentence (plus Recent dictations) to fix semantic homophone and accent mistakes — especially Chinese n/l mergers (脑子↔老子, 南↔蓝), flat/retroflex (z/zh, c/ch, s/sh: 质证→自证), front/back nasals (in/ing, en/eng), and near-homophones (访客为主→反客为主, 身动→身份). When a word breaks the meaning or grammar of what comes before and after it, replace it with the closest-sounding word that makes the sentence coherent while preserving the speaker's exact register/slang (e.g. 怀疑脑子用 AI → 怀疑老子用 AI; never sanitize 老子 to 我).
 8. Disambiguate Chinese third-person pronouns 他 / 她 / 它 ONLY when an explicit antecedent appears in the sentence, Recent dictations, Near the cursor, or Pronoun hints: use 它 for animals, objects, software, models, machines, or concepts (e.g. 这个模型很好用，他反应很快 → 这个模型很好用，它反应很快; 把猫粮放下，他自己会吃 → 把猫粮放下，它自己会吃); use 她 for an explicitly female person (e.g. 我妈说他晚上过来 → 我妈说她晚上过来); keep 他 when the antecedent is male, missing, or gender-ambiguous — never guess gender from stereotypes or occupations.
@@ -123,10 +128,22 @@ def third_of(context: dict | None) -> str:
 def multi_check(text: str, terms: list[str], context: dict | None) -> tuple[str, str, dict | None]:
     """Validate context['second'] and optional context['third'] against `text` with dual_asr.compare().
 
+    When `third` is absent, also checks whether M4a Stage-1 persisted a divergent Track B (`Fun-ASR-Nano`)
+    for `text` so polish can perform full 3-way local majority voting across Track A + Track B + Stage 2.
     Returns (accepted_second, accepted_third, dual_dict). Unhealthy transcripts are suppressed.
     """
     second = second_of(context)
     third = third_of(context)
+    if not third and _privacy_gate is not None:
+        try:
+            tb = _privacy_gate.lookup_stage1_track_b(text)
+            if tb and tb != second:
+                if not second:
+                    second = tb
+                else:
+                    third = tb
+        except Exception:
+            pass
     if not second and not third:
         return "", "", None
     dual = dual_asr.compare(text, second, vocab=terms, tertiary=third or None)
@@ -317,7 +334,7 @@ AUTO_LAYOUT = """Then decide from the content how it should be laid out. Use the
 - Several topics or requests one after the other: a paragraph for each, with a blank line between them. Sentences about the same thing stay together; a paragraph is usually two to five sentences, never one sentence each.
 - Several items of the same kind — steps, requirements, problems, options, questions to answer — whether or not the speaker counted them: a line that introduces them, ending in a colon (：in Chinese), then one item per line: "1. " when they are steps or were counted, else "- ". An item keeps everything said about it, also when that is several sentences. Two short things in one sentence are not a list.
 - A long instruction often needs both: paragraphs for its parts, and a list inside the part that has one.
-Words that only counted or joined the items (第一, 首先, 然后, 以及, 另外, first, also) go when the layout says the same. The order stays as it was said."""
+Words that only counted or joined the items (第一个, 第二个, 第三个, 第一, 首先, 其次, 然后, 以及, 另外, first, also) go ONLY when you actually lay those items out as a numbered/bulleted list ("1. …\n2. …"); if the items stay inside a single prose paragraph without list lines, KEEP the counting words (第一个/第二个/第三个). The order stays as it was said."""
 AUTO_RULES = """What the speaker took back isn't part of the text: keep only what they settled on, and leave out both the old version and the words that changed it (用浅蓝色，嗯还是改成紫色吧 → 用紫色; 存到 A，不对，用 B 存 → 用 B 存; on Monday, no, Tuesday → on Tuesday). A plan they explain having dropped, with the reason, stays: the reason is information.
 Everything else that was said stays: every point, condition, reason, question, name and number, in the speaker's own words and tone, in the language they used. Never summarize, shorten, rewrite in other words, add a point, a heading, bold or a comment of your own, translate, or answer or carry out the text."""
 AUTO_EXAMPLES = [

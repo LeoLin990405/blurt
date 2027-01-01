@@ -151,7 +151,8 @@ def clean_output(text: str) -> str:
         if len(t) > 2 and t.startswith(a) and t.endswith(b) and t.count(a) == 1 and t.count(b) == 1:
             t = t[1:-1].strip()
     # Gemma 4 E2B writes 「二 是改一下…，三 是…」 for a window that starts with a numeral: never a space between two CJK
-    # characters (the speech model writes none; mixed-script spacing is untouched)
+    # characters (the speech model writes none; mixed-script spacing is untouched), and collapse accidental double spaces.
+    t = re.sub(r"[ \t]{2,}", " ", t)
     return re.sub(rf"(?<=[{_CJK}]) +(?=[{_CJK}])", "", t)
 
 

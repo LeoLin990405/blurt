@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import time
 import urllib.error
@@ -202,6 +203,14 @@ def transcribe_dual(
     return data
 
 
+_SILENCE_TOKEN_RE = re.compile(r"(?i)(?:^|\s)(?:/sil|<\|?sil\|?>|<\|?nospeech\|?>|<\|?endoftext\|?>)(?=\s|$)")
+
+
+def _clean_asr_text(text: str) -> str:
+    s = _SILENCE_TOKEN_RE.sub(" ", text or "")
+    return re.sub(r"\s+", " ", s).strip()
+
+
 def try_stage1(
     wav_path: str | Path,
     *,
@@ -255,10 +264,23 @@ def try_stage1(
         _mark_unhealthy()
         return None
 
-    ta = str((res.get("track_a") or {}).get("text") or "").strip()
-    tb = str((res.get("track_b") or {}).get("text") or "").strip()
-    best = str(res.get("best_text") or ta or tb).strip()
+    ta = _clean_asr_text(str((res.get("track_a") or {}).get("text") or ""))
+    tb = _clean_asr_text(str((res.get("track_b") or {}).get("text") or ""))
+    best = _clean_asr_text(str(res.get("best_text") or "")) or ta or tb
     if not best:
+        # Legitimate silence (e.g. <1s noise or /sil stripped): return clean empty transcript instead of falling back
+        if res.get("silence") or (res.get("track_a") is not None and res.get("track_b") is not None):
+            return {
+                "ok": True,
+                "text": "",
+                "language": language or "zh",
+                "ms": int(res.get("client_ms") or res.get("total_ms") or 0),
+                "model": "m4a-dual-asr",
+                "audio_seconds": round(float(res.get("audio_sec") or 0.0), 2),
+                "load_ms": 0,
+                "biased": False,
+                "m4a_dual": {"node": res.get("node") or "m4a", "endpoint": base, "similarity": 1.0, "consensus": True, "silence": True},
+            }
         return None
 
     import cloud_privacy_gate
