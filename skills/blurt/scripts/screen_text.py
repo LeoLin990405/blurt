@@ -257,33 +257,223 @@ class Engine:
 # ------------------------------------------------------------------ the cloud (the user's own provider and key)
 CLOUD_PROMPT = ("Transcribe all the text in this screenshot exactly as written, in reading order: one line per line of "
                 "text, code with its indentation, table cells separated by tabs. No Markdown, no notes: the text only.")
+DEFAULT_LOCAL_VISION_URL = "http://127.0.0.1:11455/v1"
+DEFAULT_LOCAL_VISION_MODEL = "Qwen4-35B-A3B-oQ4e-mtp"
 
 
-def read_cloud(cloud: dict, image: str, draft: str | None, timeout: float = 20) -> dict:
-    """The same reading through the model the user set up for cloud polish (polish_cloud.py: DeepSeek, or any OpenAI-
-    or Anthropic-compatible API; the key comes with the request, from the app's Keychain, never from a file), then the
-    same merge. Raises polish_cloud.CloudError (auth | rate_limited | timeout | network | server | config | empty)."""
-    import base64
-    import polish_cloud
-    cfg = polish_cloud.settings(cloud)
-    if not cfg["key"]:
-        raise polish_cloud.CloudError("no key", "config")
-    if cfg.get("vision_model"):
-        cfg = {**cfg, "model": cfg["vision_model"]}     # a provider whose polish model can't see (Model Studio)
-    from_bytes = Path(image).read_bytes()
-    b64 = base64.b64encode(from_bytes).decode()
+def _local_vision_fallback_enabled() -> bool:
+    return (os.environ.get("BLURT_LOCAL_VISION_FALLBACK") or "1").strip().lower() not in ("0", "false", "no", "off")
+
+
+def _vision_messages(cfg: dict, b64: str) -> list[dict]:
     if cfg["protocol"] == "anthropic":
         content = [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": b64}},
                    {"type": "text", "text": CLOUD_PROMPT}]
     else:
         content = [{"type": "text", "text": CLOUD_PROMPT},
                    {"type": "image_url", "image_url": {"url": "data:image/png;base64," + b64}}]
+    return [{"role": "user", "content": content}]
+
+
+def _resolve_local_vision_route(base_cfg: dict | None, polish_cloud) -> tuple[dict | None, dict | None, str, str, dict]:
+    """Resolve M5 local Vision primary (Splash :11455) and same-model cold failover (oMLX :11450)."""
+    import homelab_route
+    hr = homelab_route.route("heavy_reasoning", caller="blurt-vision", allow_cloud=True)
+    sel = hr.get("selected") if isinstance(hr.get("selected"), dict) else {}
+    sel_ep = str(sel.get("endpoint") or "").strip().rstrip("/")
+    sel_model = str(sel.get("model") or "").strip()
+
+    if base_cfg is not None:
+        cfg = {**base_cfg, "key": base_cfg.get("key") or "local"}
+        active_engine = str(sel.get("engineId") or "") or (
+            "splash-11455" if ":11455" in cfg["base_url"]
+            else ("omlx-11450" if ":11450" in cfg["base_url"] else "local")
+        )
+        if (
+            sel.get("nodeId") == "m5"
+            and sel_ep
+            and polish_cloud.on_this_computer(sel_ep)
+            and (not sel_model or sel_model == cfg["model"])
+        ):
+            cfg = {**cfg, "base_url": sel_ep}
+    else:
+        if not _local_vision_fallback_enabled():
+            return None, None, "", "", hr
+        if hr.get("decision") in ("cloud_fallback", "blocked"):
+            return None, None, "", "", hr
+        ep = sel_ep if (sel.get("nodeId") == "m5" and sel_ep and polish_cloud.on_this_computer(sel_ep)) else DEFAULT_LOCAL_VISION_URL
+        model = sel_model if (sel.get("nodeId") == "m5" and sel_model) else DEFAULT_LOCAL_VISION_MODEL
+        active_engine = str(sel.get("engineId") or "") or ("splash-11455" if ":11455" in ep else "local")
+        cfg = polish_cloud.settings({
+            "provider": "custom-openai",
+            "base_url": ep,
+            "model": model,
+            "key": "local",
+        })
+
+    fb_cfg: dict | None = None
+    fb_engine = ""
+    for cand in (hr.get("candidates") or []):
+        if not isinstance(cand, dict):
+            continue
+        c_ep = str(cand.get("endpoint") or "").strip().rstrip("/")
+        c_model = str(cand.get("model") or "").strip()
+        if (
+            cand.get("nodeId") == "m5"
+            and cand.get("status") == "fallback_ready"
+            and c_ep
+            and polish_cloud.on_this_computer(c_ep)
+            and c_ep != cfg["base_url"].rstrip("/")
+            and (not c_model or c_model == cfg["model"])
+        ):
+            fb_cfg = {**cfg, "base_url": c_ep}
+            fb_engine = str(cand.get("engineId") or "omlx-11450")
+            break
+    return cfg, fb_cfg, active_engine, fb_engine, hr
+
+
+def _complete_local_vision(
+    cfg: dict,
+    fb_cfg: dict | None,
+    active_engine: str,
+    fb_engine: str,
+    hr: dict,
+    b64: str,
+    timeout: float,
+    budget: int,
+    polish_cloud,
+) -> tuple[dict, str, bool]:
+    """Run local Vision on Splash :11455 under sa-gpu-lease with same-lease oMLX :11450 failover."""
+    import homelab_route
+    msgs = _vision_messages(cfg, b64)
+    sel = hr.get("selected") if isinstance(hr.get("selected"), dict) else {}
+
+    def _run() -> tuple[dict, str, bool]:
+        engine = active_engine
+        failover = False
+        try:
+            r = polish_cloud.complete(cfg, msgs, timeout, budget)
+        except polish_cloud.CloudError as ce:
+            if fb_cfg is not None and ce.code in ("network", "timeout", "server"):
+                homelab_route.audit_event({
+                    "lane": "heavy_reasoning", "action": "vision_engine_failover",
+                    "from_engine": engine, "engine": fb_engine,
+                    "engine_failover": True, "model": cfg["model"], "reason": ce.code,
+                })
+                engine = fb_engine
+                failover = True
+                r = polish_cloud.complete(fb_cfg, msgs, timeout, budget)
+            else:
+                raise
+        homelab_route.audit_event({
+            "lane": "heavy_reasoning", "action": "local_vision_ok",
+            "engine": engine, "engine_failover": failover,
+            "model": cfg["model"], "ms": r.get("ms", 0),
+        })
+        return r, engine, failover
+
+    need_lease = bool(sel.get("requireLease") and sel.get("nodeId") == "m5") or any(
+        p in cfg["base_url"] for p in (":11455", ":11450")
+    )
+    if need_lease:
+        with homelab_route.acquire_gpu_lease(
+            model=cfg["model"],
+            estimated_vram_gb=sel.get("estimatedVramGb") or 20,
+            owner="blurt-vision",
+            workload=sel.get("workload") or "interactive",
+            wait_ms=1500,
+        ) as lease:
+            if lease.get("busy"):
+                raise polish_cloud.CloudError(str(lease.get("reason") or "lease_busy"), "timeout")
+            return _run()
+    return _run()
+
+
+def read_cloud(cloud: dict, image: str, draft: str | None, timeout: float = 20, app: str = "") -> dict:
+    """The same reading through the model the user set up for cloud polish (polish_cloud.py: DeepSeek, or any OpenAI-
+    or Anthropic-compatible API; the key comes with the request, from the app's Keychain, never from a file), then the
+    same merge. Local M5 Splash (:11455) runs under sa-gpu-lease with same-lease oMLX (:11450) failover; remote cloud
+    vision automatically stays local on privacy redlines (private apps / secrets) and falls back to local Splash on
+    transient cloud errors. Raises polish_cloud.CloudError (auth | rate_limited | timeout | network | server | config |
+    empty | privacy)."""
+    import base64
+    import polish_cloud
+    cloud_in = dict(cloud or {})
+    if not cloud_in.get("key") and polish_cloud.on_this_computer(str(cloud_in.get("base_url") or "")):
+        cloud_in["key"] = "local"
+    cfg = polish_cloud.settings(cloud_in)
+    is_local = polish_cloud.on_this_computer(cfg["base_url"])
+    if not cfg["key"] and not is_local:
+        raise polish_cloud.CloudError("no key", "config")
+    if cfg.get("vision_model"):
+        cfg = {**cfg, "model": cfg["vision_model"]}     # a provider whose polish model can't see (Model Studio)
+    from_bytes = Path(image).read_bytes()
+    b64 = base64.b64encode(from_bytes).decode()
     budget = min(4096, 200 + 3 * len(draft)) if draft else 2048
-    r = polish_cloud.complete(cfg, [{"role": "user", "content": content}], timeout, budget)
-    raw = re.sub(r"^```\w*\n|\n```$", "", r["text"].strip())
-    text, changed = merge(draft, raw) if draft is not None else (raw, 0)
-    return {"ok": True, "text": text, "raw": raw, "changed": changed, "ms": r["ms"], "load_ms": 0, "cloud": True,
-            "usage": r.get("usage") or {}}
+
+    if is_local:
+        l_cfg, fb_cfg, active_engine, fb_engine, hr = _resolve_local_vision_route(cfg, polish_cloud)
+        assert l_cfg is not None
+        r, engine, engine_failover = _complete_local_vision(
+            l_cfg, fb_cfg, active_engine, fb_engine, hr, b64, timeout, budget, polish_cloud
+        )
+        raw = re.sub(r"^```\w*\n|\n```$", "", r["text"].strip())
+        text, changed = merge(draft, raw) if draft is not None else (raw, 0)
+        return {
+            "ok": True, "text": text, "raw": raw, "changed": changed,
+            "ms": r["ms"], "load_ms": 0, "cloud": False, "local_vision": True,
+            "engine": engine, "engine_failover": engine_failover,
+            "usage": r.get("usage") or {},
+        }
+
+    # Privacy redline for remote cloud vision: never upload private-app or secret-bearing screenshots.
+    import cloud_privacy_gate
+    if cloud_privacy_gate.is_blocked_app(app) or cloud_privacy_gate.contains_sensitive_text(draft):
+        l_cfg, fb_cfg, active_engine, fb_engine, hr = _resolve_local_vision_route(None, polish_cloud)
+        if l_cfg is None:
+            raise polish_cloud.CloudError("privacy_blocked_local_unavailable", "privacy")
+        try:
+            r, engine, engine_failover = _complete_local_vision(
+                l_cfg, fb_cfg, active_engine, fb_engine, hr, b64, timeout, budget, polish_cloud
+            )
+        except polish_cloud.CloudError as le:
+            raise polish_cloud.CloudError(f"privacy_blocked_local_failed:{le.code}", "privacy") from le
+        raw = re.sub(r"^```\w*\n|\n```$", "", r["text"].strip())
+        text, changed = merge(draft, raw) if draft is not None else (raw, 0)
+        return {
+            "ok": True, "text": text, "raw": raw, "changed": changed,
+            "ms": r["ms"], "load_ms": 0, "cloud": False, "local_vision": True,
+            "local_fallback": True, "privacy_local": True,
+            "engine": engine, "engine_failover": engine_failover,
+            "usage": r.get("usage") or {},
+        }
+
+    try:
+        r = polish_cloud.complete(cfg, _vision_messages(cfg, b64), timeout, budget)
+        raw = re.sub(r"^```\w*\n|\n```$", "", r["text"].strip())
+        text, changed = merge(draft, raw) if draft is not None else (raw, 0)
+        return {"ok": True, "text": text, "raw": raw, "changed": changed, "ms": r["ms"], "load_ms": 0, "cloud": True,
+                "usage": r.get("usage") or {}}
+    except polish_cloud.CloudError as ce:
+        if ce.code in ("network", "timeout", "rate_limited", "server", "auth"):
+            l_cfg, fb_cfg, active_engine, fb_engine, hr = _resolve_local_vision_route(None, polish_cloud)
+            if l_cfg is not None:
+                try:
+                    r, engine, engine_failover = _complete_local_vision(
+                        l_cfg, fb_cfg, active_engine, fb_engine, hr, b64, timeout, budget, polish_cloud
+                    )
+                    raw = re.sub(r"^```\w*\n|\n```$", "", r["text"].strip())
+                    text, changed = merge(draft, raw) if draft is not None else (raw, 0)
+                    return {
+                        "ok": True, "text": text, "raw": raw, "changed": changed,
+                        "ms": r["ms"], "load_ms": 0, "cloud": False, "local_vision": True,
+                        "local_fallback": True, "cloud_error": ce.code,
+                        "engine": engine, "engine_failover": engine_failover,
+                        "usage": r.get("usage") or {},
+                    }
+                except polish_cloud.CloudError:
+                    pass
+        raise
 
 
 # ------------------------------------------------------------------ the server
@@ -365,7 +555,8 @@ def cmd_serve(a):
                         if req.get("cloud"):
                             import polish_cloud
                             try:
-                                resp = read_cloud(req["cloud"], str(req.get("image") or ""), req.get("draft"))
+                                resp = read_cloud(req["cloud"], str(req.get("image") or ""), req.get("draft"),
+                                                  app=str(req.get("app") or ""))
                             except polish_cloud.CloudError as e:
                                 resp = {"ok": False, "error": str(e), "code": e.code, "cloud": True}
                         else:
@@ -432,13 +623,15 @@ def cmd_read(a):
     draft = _draft(a)
     image = str(Path(a.image).resolve())
     cloud = _cloud_arg(a)
-    if a.stdin:     # the app: {"draft", "cloud": {…, "key"}} — the key never on a command line or in the environment
+    app = getattr(a, "app", "") or ""
+    if a.stdin:     # the app: {"draft", "cloud": {…, "key"}, "app"?: "WeChat"} — the key never on a command line or in the environment
         o = json.loads(sys.stdin.read() or "{}")
         draft, cloud = o.get("draft", draft), o.get("cloud") or cloud
+        app = str(o.get("app") or app)
     if cloud:
         import polish_cloud
         try:
-            return emit(read_cloud(cloud, image, draft))
+            return emit(read_cloud(cloud, image, draft, app=app))
         except polish_cloud.CloudError as e:
             raise Fail(str(e), e.code) from e
     if not a.no_server:
@@ -518,6 +711,7 @@ def main():
     r.add_argument("--model")
     r.add_argument("--base-url")
     r.add_argument("--protocol", choices=["openai", "anthropic"])
+    r.add_argument("--app", default="", help="frontmost app name for privacy-redline local vision routing")
     m = sub.add_parser("merge")
     m.add_argument("--draft-file", required=True)
     m.add_argument("--model-file", required=True)
