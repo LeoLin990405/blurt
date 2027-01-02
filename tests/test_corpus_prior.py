@@ -140,6 +140,29 @@ class CorpusPriorAndStaticVoteTests(unittest.TestCase):
         self.assertGreater(cp.compute_log_likelihood_g2(50, 1000, 1, 1000), 10.0)
         self.assertLess(cp.compute_log_likelihood_g2(1, 1000, 50, 1000), -10.0)
 
+    def test_extract_accent_profile_enforces_multi_day_and_privacy_filter(self) -> None:
+        rows = [
+            # Multi-day recurring accent repair: 星 -> 芯 across 2 days (kept)
+            {"raw": "瑞星微开发板", "text": "瑞芯微开发板", "t": "2027-01-01T10:00:00", "app": "Antigravity"},
+            {"raw": "瑞星微刷机", "text": "瑞芯微刷机", "t": "2027-01-02T10:00:00", "app": "Antigravity"},
+            # Single-day bursty repair: 壁 -> 必 on 1 day only (blocked by anti-self-pollution)
+            {"raw": "壁挂逻辑", "text": "必挂逻辑", "t": "2027-01-02T11:00:00", "app": "Antigravity"},
+            {"raw": "壁挂技能", "text": "必挂技能", "t": "2027-01-02T11:05:00", "app": "Antigravity"},
+            # Trivial particle swap: 的 -> 得 (excluded from lexical accent hint)
+            {"raw": "写的好看", "text": "写得好看", "t": "2027-01-01T12:00:00", "app": "Antigravity"},
+            {"raw": "跑的很快", "text": "跑得很快", "t": "2027-01-02T12:00:00", "app": "Antigravity"},
+            # Secret-bearing record (excluded)
+            {"raw": "sk-1234567890abcdef12345 瑞星微", "text": "sk-1234567890abcdef12345 瑞芯微", "t": "2027-01-03T10:00:00", "app": "Antigravity"},
+        ]
+        ap = cp.extract_accent_profile(rows)
+        pairs = {(p["from"], p["to"]) for p in ap["pairs"]}
+        self.assertIn(("星", "芯"), pairs)
+        self.assertNotIn(("壁", "必"), pairs)
+        self.assertNotIn(("的", "得"), pairs)
+        hint = cp.accent_prompt_hint({"accent_profile": ap})
+        self.assertIn("星→芯", hint)
+        self.assertLessEqual(len(hint), 200)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -40,6 +40,7 @@ from __future__ import annotations
 import argparse
 import collections
 import datetime as dt
+import difflib
 import json
 import math
 import os
@@ -511,6 +512,82 @@ def load_memfw_reference_docs(vault: Path | None = None, *, max_files: int = 200
     return docs
 
 
+_PARTICLE_REPAIRS = frozenset({
+    ("的", "得"), ("得", "的"), ("的", "地"), ("地", "的"),
+    ("他", "她"), ("她", "他"), ("他", "它"), ("它", "他"), ("她", "它"), ("它", "她"),
+    ("在", "再"), ("再", "在"), ("嘛", "吗"), ("吗", "嘛"), ("哪", "那"), ("那", "哪"),
+})
+
+
+def extract_accent_profile(
+    records: Iterable[dict[str, Any]],
+    *,
+    min_count: int = 2,
+    max_pairs: int = 12,
+) -> dict[str, Any]:
+    """Mine recurring speaker phonological/homophone repairs from `raw -> text` dictation history.
+
+    Strictly filters out secrets/PII, trivial particle/pronoun swaps (的/得/地, 他/她/它),
+    and single-occurrence noise (`count < min_count`).
+    """
+    if _vocab is None:
+        return {"total_soft_repairs": 0, "pairs": []}
+    pair_cnt: dict[tuple[str, str], int] = collections.Counter()
+    pair_days: dict[tuple[str, str], set[str]] = collections.defaultdict(set)
+    total_soft = 0
+
+    for rec in records:
+        if not isinstance(rec, dict):
+            continue
+        raw_s = str(rec.get("raw") or "")
+        txt_s = str(rec.get("text") or "")
+        if not raw_s or not txt_s or raw_s == txt_s:
+            continue
+        if _privacy_gate is not None and _privacy_gate.contains_sensitive_text(raw_s, txt_s):
+            continue
+        raw_c = "".join(_CJK_RE.findall(raw_s))
+        txt_c = "".join(_CJK_RE.findall(txt_s))
+        if not raw_c or not txt_c or raw_c == txt_c:
+            continue
+        day = str(rec.get("t") or "")[:10] or "unknown"
+        sm = difflib.SequenceMatcher(None, raw_c, txt_c, autojunk=False)
+        for tag, i1, i2, j1, j2 in sm.get_opcodes():
+            if tag == "replace" and (i2 - i1) == (j2 - j1) and 1 <= (i2 - i1) <= 3:
+                a, b = raw_c[i1:i2], txt_c[j1:j2]
+                if a == b:
+                    continue
+                if "".join(_vocab._char_py(c) for c in a) == "".join(_vocab._char_py(c) for c in b):
+                    total_soft += 1
+                    if (a, b) in _PARTICLE_REPAIRS:
+                        continue
+                    pair_cnt[(a, b)] += 1
+                    pair_days[(a, b)].add(day)
+
+    ranked = [
+        {"from": a, "to": b, "count": cnt, "days": len(pair_days[(a, b)])}
+        for (a, b), cnt in pair_cnt.most_common()
+        if cnt >= min_count and len(pair_days[(a, b)]) >= MIN_RANGE_DAYS
+    ][:max_pairs]
+    return {"total_soft_repairs": total_soft, "pairs": ranked}
+
+
+def accent_prompt_hint(profile: dict[str, Any] | None = None, *, max_pairs: int = 8) -> str:
+    """Build a compact, Prefix-KV-Cache-friendly 1-line personal accent hint for polish system prompt."""
+    prof = profile if isinstance(profile, dict) else load_profile()
+    if not prof:
+        return ""
+    ap = prof.get("accent_profile")
+    if not isinstance(ap, dict):
+        return ""
+    pairs = [p for p in (ap.get("pairs") or []) if isinstance(p, dict) and p.get("from") and p.get("to")][:max_pairs]
+    if not pairs:
+        return ""
+    items = ", ".join(f"{p['from']}→{p['to']}" for p in pairs)
+    return (
+        f"Personal accent repairs mined from speaker history (apply ONLY when context requires it): {items}."
+    )[:200]
+
+
 def build_profile_from_records(
     records: Iterable[dict[str, Any]],
     *,
@@ -725,6 +802,8 @@ def build_profile_from_records(
             if dp_rl >= DELTA_P_THRESHOLD and f"{u}<{v}" not in bwd_dp:
                 ref_bwd_dp[f"{u}<{v}"] = dp_rl
 
+    accent_prof = extract_accent_profile(spoken_rows)
+
     return {
         "schema": 2,
         "updated": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -742,6 +821,7 @@ def build_profile_from_records(
         "delta_p_bwd": bwd_dp,
         "ref_delta_p_fwd": ref_fwd_dp,
         "ref_delta_p_bwd": ref_bwd_dp,
+        "accent_profile": accent_prof,
     }
 
 
