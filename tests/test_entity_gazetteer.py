@@ -139,6 +139,12 @@ class TestEntityGazetteer(unittest.TestCase):
             self.assertTrue(any(h["term"] == "AI 味" and h.get("matched_span") == "AI位" for h in ai_wei_hits))
             plain_ai_hits = [h["term"] for h in eg.match_for_dictation("我用 AI 写代码很快", path=gp)]
             self.assertNotIn("AI 味", plain_ai_hits)
+            # Splash / DFlash2 / HomeLab OS present; "提个 PR" must NOT falsely match Prompt
+            sp_hits = [h["term"] for h in eg.match_for_dictation("升级到 Splash 和 D flash 2 了", path=gp)]
+            self.assertIn("Splash", sp_hits)
+            self.assertIn("DFlash2", sp_hits)
+            pr_hits = [h["term"] for h in eg.match_for_dictation("把这个修复提个 PR 过去", path=gp)]
+            self.assertNotIn("Prompt", pr_hits)
 
     def test_online_lookup_respects_privacy_gate_and_caches_locally(self) -> None:
         with mock.patch("urllib.request.urlopen") as m_open:

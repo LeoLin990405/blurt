@@ -6,8 +6,9 @@
 Design invariants:
   - Strictly READ-ONLY against macOS system databases (`mode=ro` SQLite URI, never modifies Apple files).
   - Privacy-safe & local-only: never sends user typing lexicon to any external cloud; optional LLM proper-noun
-    precision filter calls localhost oMLX (`127.0.0.1:11450`, `ProxyHandler({})`) and verifies every returned
-    term verbatim against the input batch.
+    precision filter routes via Homelab OS `heavy_reasoning` to localhost Splash (`127.0.0.1:11455`, DFlash2)
+    with automatic cold failover to oMLX (`127.0.0.1:11450`, `ProxyHandler({})`) only if Splash is unreachable,
+    and verifies every returned term verbatim against the input batch.
   - Zero pollution: filters out everyday Chinese phrases, typos, sentences, emails, URLs, phones, and secrets.
   - Idempotent & incremental: tracks `last_seed` in `~/.blurt/run/ime-vocab-cursor.json` so nightly runs only
     inspect newly typed phrases; never overwrites existing manual/learned/memfw entries in `vocabulary.json`.
@@ -31,7 +32,8 @@ _DIRECT_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 DEFAULT_LOCAL_DICT = Path.home() / "Library" / "Spelling" / "LocalDictionary"
 DEFAULT_TEXT_REPLACEMENTS = Path.home() / "Library" / "KeyboardServices" / "TextReplacements.db"
 DEFAULT_DYNAMIC_PINYIN = Path.home() / "Library" / "Dictionaries" / "DynamicPhraseLexicon_zh_Hans.db"
-DEFAULT_LOCAL_LLM_URL = "http://127.0.0.1:11450/v1/chat/completions"
+DEFAULT_LOCAL_LLM_URL = "http://127.0.0.1:11455/v1/chat/completions"
+FALLBACK_LOCAL_LLM_URL = "http://127.0.0.1:11450/v1/chat/completions"
 DEFAULT_LOCAL_LLM_MODEL = "Qwen4-35B-A3B-oQ4e-mtp"
 
 _STOP_CHARS = set(
@@ -169,6 +171,55 @@ def read_dynamic_pinyin_candidates(
     return cands, max(max_seed, since_seed)
 
 
+def _chat_completions_url(endpoint: str) -> str:
+    ep = (endpoint or "").strip().rstrip("/")
+    if not ep:
+        return ""
+    if ep.endswith("/chat/completions"):
+        return ep
+    return ep + "/chat/completions"
+
+
+def _resolve_local_llm_endpoints(
+    llm_url: str,
+    model: str,
+    *,
+    allow_fallback: bool = True,
+) -> list[tuple[str, str]]:
+    """Resolve ordered `(url, engine_label)` list: Splash (:11455) primary, oMLX (:11450) cold failover only."""
+    if llm_url != DEFAULT_LOCAL_LLM_URL:
+        return [(llm_url, "custom")]
+
+    endpoints: list[tuple[str, str]] = []
+    seen: set[str] = set()
+
+    def _add(url: str, eng: str) -> None:
+        u = _chat_completions_url(url)
+        if u and u not in seen:
+            seen.add(u)
+            endpoints.append((u, eng))
+
+    try:
+        import homelab_route
+        hr = homelab_route.route("heavy_reasoning", caller="blurt", allow_cloud=False)
+        sel = hr.get("selected") if isinstance(hr.get("selected"), dict) else {}
+        if sel.get("nodeId") == "m5" and sel.get("endpoint"):
+            _add(str(sel["endpoint"]), str(sel.get("engineId") or "splash-11455"))
+        if allow_fallback:
+            for cand in (hr.get("candidates") or []):
+                if not isinstance(cand, dict):
+                    continue
+                if cand.get("nodeId") == "m5" and cand.get("status") == "fallback_ready" and cand.get("endpoint"):
+                    _add(str(cand["endpoint"]), str(cand.get("engineId") or "omlx-11450"))
+    except Exception:
+        pass
+
+    _add(DEFAULT_LOCAL_LLM_URL, "splash-11455")
+    if allow_fallback and (os.environ.get("BLURT_IME_DISABLE_FALLBACK") or "").strip().lower() not in ("1", "true", "yes"):
+        _add(FALLBACK_LOCAL_LLM_URL, "omlx-11450")
+    return endpoints
+
+
 def _filter_proper_nouns_local_llm(
     candidates: list[str],
     *,
@@ -176,9 +227,11 @@ def _filter_proper_nouns_local_llm(
     model: str = DEFAULT_LOCAL_LLM_MODEL,
     batch_size: int = 120,
     timeout: float = 20.0,
+    allow_fallback: bool = True,
 ) -> list[str]:
-    """Select ONLY genuine proper nouns/niche technical terms; uses high-precision localhost oMLX by default
-    (or NucBox :18125 when BLURT_IME_USE_NUCBOX=1 or oMLX is unreachable) to keep vocabulary.json clean."""
+    """Select ONLY genuine proper nouns/niche technical terms; prefers Splash :11455 (DFlash2) via
+    `homelab_route` so oMLX :11450 stays cold (zero double-loading), falling back to :11450 or online
+    NucBox :18125 ONLY when Splash is unreachable."""
     if not candidates:
         return []
     use_nucbox_first = (os.environ.get("BLURT_IME_USE_NUCBOX") or "").strip().lower() in ("1", "true", "yes")
@@ -190,9 +243,11 @@ def _filter_proper_nouns_local_llm(
                 return offloaded
         except Exception:
             pass
+    endpoints = _resolve_local_llm_endpoints(llm_url, model, allow_fallback=allow_fallback)
     allowed_set = set(candidates)
     selected: list[str] = []
     seen: set[str] = set()
+    any_succeeded = False
     for i in range(0, len(candidates), batch_size):
         batch = candidates[i : i + batch_size]
         prompt = (
@@ -210,20 +265,40 @@ def _filter_proper_nouns_local_llm(
             "messages": [{"role": "user", "content": prompt}],
             "temperature": 0.0,
             "max_tokens": 512,
+            "reasoning_effort": "none",
             "chat_template_kwargs": {"enable_thinking": False},
         }).encode("utf-8")
-        req = urllib.request.Request(
-            llm_url,
-            data=body,
-            headers={"Content-Type": "application/json", "Authorization": "Bearer local"},
-            method="POST",
-        )
-        try:
-            with _DIRECT_OPENER.open(req, timeout=timeout) as resp:
-                data = json.loads(resp.read().decode("utf-8", errors="replace"))
-            content = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-        except (OSError, ValueError, urllib.error.URLError):
-            # Fail-closed: never dump unfiltered Pinyin candidates when local LLM is offline
+        content = ""
+        batch_ok = False
+        for ep_url, _eng in endpoints:
+            req = urllib.request.Request(
+                ep_url,
+                data=body,
+                headers={"Content-Type": "application/json", "Authorization": "Bearer local"},
+                method="POST",
+            )
+            try:
+                with _DIRECT_OPENER.open(req, timeout=timeout) as resp:
+                    data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                content = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+                batch_ok = True
+                any_succeeded = True
+                break
+            except (OSError, ValueError, urllib.error.URLError):
+                continue
+        if not batch_ok:
+            if not any_succeeded and allow_fallback and llm_url == DEFAULT_LOCAL_LLM_URL:
+                try:
+                    import homelab_offload
+                    offloaded = homelab_offload.nucbox_classify_proper_nouns(candidates[i:], timeout=min(timeout, 15.0))
+                    if offloaded is not None:
+                        for s in offloaded:
+                            if s in allowed_set and s.lower() not in seen:
+                                seen.add(s.lower())
+                                selected.append(s)
+                except Exception:
+                    pass
+            # Fail-closed: never dump unfiltered Pinyin candidates when all local LLMs are offline
             break
         m = re.search(r"\[.*\]", content, flags=re.S)
         if not m:

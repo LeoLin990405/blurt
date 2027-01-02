@@ -127,6 +127,8 @@ class HomelabWaves10To17Tests(unittest.TestCase):
 
     def test_p1_nucbox_proper_noun_and_item_classification(self) -> None:
         def nb_handler(method, path, body):
+            if path == "/health":
+                return 200, {"ok": True, "llmOnline": True}
             req = json.loads(body.decode("utf-8"))
             msg = req["messages"][0]["content"]
             if "Classify the user dictation" in msg:
@@ -142,6 +144,28 @@ class HomelabWaves10To17Tests(unittest.TestCase):
                 self.assertEqual(cls, {"category": "bug", "domain": "homelab", "sensitive": False})
                 # Secret input is blocked before leaving host
                 self.assertIsNone(offload.nucbox_classify_item("我的 key 是 sk-1234567890abcdef12345"))
+
+    def test_p1_nucbox_low_power_and_sleeping_fast_circuit_breaker(self) -> None:
+        # 1. Cluster in low-power mode -> 0 ms short-circuit without any network call
+        offload._cb_reset()
+        with mock.patch.object(hr, "power_mode", return_value="low-power"), \
+             mock.patch.object(offload._DIRECT_OPENER, "open") as m_open:
+            with mock.patch.dict(os.environ, {"BLURT_NUCBOX_OFFLOAD": "1"}, clear=False):
+                os.environ.pop("BLURT_NUCBOX_URL", None)
+                t0 = time.perf_counter()
+                self.assertIsNone(offload.nucbox_classify_item("测试低功耗跳过"))
+                self.assertLess((time.perf_counter() - t0) * 1000, 50.0)
+            m_open.assert_not_called()
+
+        # 2. Sleeping unreachable node -> trips 60s CB on first failure, second call is 0 ms
+        offload._cb_reset()
+        with mock.patch.object(offload._DIRECT_OPENER, "open", side_effect=OSError("unreachable")) as m_open:
+            with mock.patch.dict(os.environ, {"BLURT_NUCBOX_OFFLOAD": "1", "BLURT_NUCBOX_URL": "http://127.0.0.1:1"}):
+                self.assertIsNone(offload.nucbox_classify_item("第一次探测"))
+                t0 = time.perf_counter()
+                self.assertIsNone(offload.nucbox_classify_item("第二次秒断"))
+                self.assertLess((time.perf_counter() - t0) * 1000, 10.0)
+            self.assertEqual(m_open.call_count, 1)
 
     def test_p2_flash_async_warm_and_hot_cache_hit_with_privacy_guard(self) -> None:
         store: dict[str, str] = {}

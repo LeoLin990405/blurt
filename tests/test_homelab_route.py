@@ -450,3 +450,62 @@ def test_semantic_endpoint_and_full_duplex_assistant():
         assert "好，你把修改提个 PR 过去。" in takeaway
         assert asst.turns[0]["interrupted"] is True
 
+
+def test_cloud_polish_prefers_splash_11455_and_fails_over_to_omlx_11450(monkeypatch):
+    monkeypatch.setenv("BLURT_HOMELAB_ROUTE", "1")
+    seen_urls: list[str] = []
+
+    route_doc = {
+        "ok": True,
+        "source": "mcp",
+        "lane": "heavy_reasoning",
+        "decision": "local_direct",
+        "selected": {
+            "nodeId": "m5",
+            "engineId": "splash-11455",
+            "model": "Qwen4-35B-A3B-oQ4e-mtp",
+            "endpoint": "http://127.0.0.1:11455/v1",
+            "requireLease": False,
+            "estimatedVramGb": 20,
+        },
+        "candidates": [
+            {"nodeId": "m5", "engineId": "splash-11455", "model": "Qwen4-35B-A3B-oQ4e-mtp", "endpoint": "http://127.0.0.1:11455/v1", "status": "selected"},
+            {"nodeId": "m5", "engineId": "omlx-11450", "model": "Qwen4-35B-A3B-oQ4e-mtp", "endpoint": "http://127.0.0.1:11450/v1", "status": "fallback_ready"},
+        ],
+        "reason": "splash primary",
+        "ms": 12,
+    }
+    # Even if config still holds :11450 for the same model, dynamic route aligns to :11455 first
+    local_cfg = {"provider": "custom", "base_url": "http://127.0.0.1:11450/v1", "model": "Qwen4-35B-A3B-oQ4e-mtp", "key": "local"}
+
+    # 1. Primary Splash :11455 healthy -> hits :11455 only, engine_failover=False
+    def fake_ok(cfg, msgs, timeout, max_tokens=200, **_kw):
+        seen_urls.append(cfg["base_url"])
+        return {"text": "今天下午三点开会。", "usage": {"total_tokens": 20}, "ms": 130}
+
+    with mock.patch.object(homelab_route, "route", return_value=route_doc), \
+         mock.patch.object(polish_cloud, "complete", side_effect=fake_ok):
+        r = polish.cloud_polish("今天下午三点开会", [], {}, None, local_cfg)
+    assert not r["fell_back"]
+    assert seen_urls == ["http://127.0.0.1:11455/v1"]
+    assert r["homelab_route"]["engine"] == "splash-11455"
+    assert r["homelab_route"]["engine_failover"] is False
+
+    # 2. Primary Splash :11455 connection refused -> automatic failover to oMLX :11450, engine_failover=True
+    seen_urls.clear()
+
+    def fake_failover(cfg, msgs, timeout, max_tokens=200, **_kw):
+        seen_urls.append(cfg["base_url"])
+        if ":11455" in cfg["base_url"]:
+            raise polish_cloud.CloudError("network: ConnectionRefusedError", "network")
+        return {"text": "今天下午三点开会。", "usage": {"total_tokens": 20}, "ms": 210}
+
+    with mock.patch.object(homelab_route, "route", return_value=route_doc), \
+         mock.patch.object(polish_cloud, "complete", side_effect=fake_failover):
+        r2 = polish.cloud_polish("今天下午三点开会", [], {}, None, local_cfg)
+    assert not r2["fell_back"]
+    assert seen_urls == ["http://127.0.0.1:11455/v1", "http://127.0.0.1:11450/v1"]
+    assert r2["homelab_route"]["engine"] == "omlx-11450"
+    assert r2["homelab_route"]["engine_failover"] is True
+
+

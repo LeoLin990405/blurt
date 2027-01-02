@@ -52,7 +52,7 @@ DEFAULT_DOMAINS: dict[str, dict[str, Any]] = {
         "label": "AI Models, Speech & ML",
         "app_hints": ["lm studio", "ollama", "jan", "msty", "chatbox"],
         "title_hints": [
-            "asr", "llm", "vlm", "mlx", "qwen", "minicpm", "whisper", "ollama", "omlx",
+            "asr", "llm", "vlm", "mlx", "qwen", "minicpm", "whisper", "ollama", "omlx", "splash", "dflash2",
             "rag", "vad", "tts", "ocr", "embedding", "benchmark", "模型", "语音", "全双工", "微调", "词库",
         ],
     },
@@ -79,7 +79,7 @@ _ACADEMIC_UNI_TERMS = frozenset({
     "lancaster", "soas", "kcl", "aberdeen", "binghamton", "umass", "umgc", "omscs", "dacss", "ssie", "sci-hub",
 })
 _HOMELAB_TERMS = frozenset({
-    "homelab", "tailscale", "crossdesk", "fnos", "istoreos", "openwrt", "m5 max", "m4a", "m2", "m5",
+    "homelab", "homelab os", "tailscale", "crossdesk", "fnos", "istoreos", "openwrt", "m5 max", "m4a", "m2", "m5",
     "n305", "nucbox", "r4s", "nas", "ha500", "n100", "vps", "npu", "leo-01", "leo-02", "leo-03",
     "sing-box", "sata", "raid1", "dhcp", "tun", "arm", "ssh", "cuda", "gen8",
 })
@@ -88,7 +88,7 @@ _AI_MODEL_TERMS = frozenset({
     "bailian", "arkcli", "ollama", "lm studio", "llm", "vlm", "rag", "asr", "ocr", "tts", "longcat",
     "glm", "whisper", "sensevoice", "fun-asr-nano", "openai", "anthropic", "chatgpt", "graph rag",
     "slm", "vad", "react", "qkv", "prefill", "softmax", "langchain", "text-to-sql", "jieba",
-    "minicpm-o", "minicpm", "omlx", "sensenova",
+    "minicpm-o", "minicpm", "omlx", "sensenova", "splash", "dflash2", "prompt",
 })
 _AGENT_DEV_TERMS = frozenset({
     "agent", "orca", "antigravity", "conductor", "blurt", "typeless", "claude", "claude code",

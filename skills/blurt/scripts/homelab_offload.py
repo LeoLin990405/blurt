@@ -4,10 +4,11 @@
 """HomeLab OS Waves 10-17 Compute Offload Client for Blurt (stdlib-only, fail-open).
 
 Integrates three specialized HomeLab nodes without stalling Blurt's latency-sensitive hot path:
-  1. NucBox (`http://100.107.125.110:18125`, `qwen2.5:0.5b`, auto-turbo + ECO 725 MHz):
-     - Offline/nightly proper-noun precision classification (`ime_vocab_sync.py`)
+  1. NucBox (`http://100.107.125.110:18125`, `qwen2.5:0.5b`, auto-turbo + ECO 725 MHz; on-demand S5/S3 in low-power mode):
+     - Offline/nightly proper-noun precision classification (`ime_vocab_sync.py` fallback)
      - Offline item/note intent & domain classification (`items.py` / `memfw_bridge.py`)
-     Keeps M5 `:11450` (`Qwen4-35B`) and `:19095` (`MiniCPM-o 5.5`) 100% undisturbed.
+     Keeps M5 `:11455` (`Splash DFlash2` primary) / `:11450` (`oMLX` cold failover) and `:19095` (`MiniCPM-o 5.5`) 100% undisturbed.
+     Automatically short-circuits in 0 ms when HomeLab OS `powerMode == "low-power"` or after a fast 400 ms health miss (60 s CB).
   2. Flash (`http://100.114.210.4:18120`, `bge-reranker-v2-m3-Q8_0` + 512 MB RAM Semantic Cache):
      - NEVER called synchronously on the dictation hot path (rerank P95 ~350-950 ms).
      - Instead uses "Async Rerank Warm + Hot-Path Millisecond Cache Read":
@@ -56,8 +57,12 @@ DEFAULT_NUCBOX_MODEL = "qwen2.5:0.5b"
 
 _DIRECT_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 _FAIL_TTL_S = 20.0
+_NUCBOX_FAIL_TTL_S = 60.0
+_NUCBOX_OK_TTL_S = 15.0
+_NUCBOX_PROBE_TIMEOUT_S = 0.40
 _CB_LOCK = threading.Lock()
 _CB_FAIL_TS: dict[str, float] = {}
+_NUCBOX_HEALTH_TS: float = 0.0
 _WARM_LOCK = threading.Lock()
 _WARM_INFLIGHT: set[str] = set()
 
@@ -79,7 +84,8 @@ def _is_enabled(env_key: str) -> bool:
 def _cb_open(node: str) -> bool:
     with _CB_LOCK:
         ts = _CB_FAIL_TS.get(node, 0.0)
-    return ts > 0.0 and (time.monotonic() - ts) < _FAIL_TTL_S
+    ttl = _NUCBOX_FAIL_TTL_S if node == "nucbox" else _FAIL_TTL_S
+    return ts > 0.0 and (time.monotonic() - ts) < ttl
 
 
 def _cb_trip(node: str) -> None:
@@ -88,11 +94,48 @@ def _cb_trip(node: str) -> None:
 
 
 def _cb_reset(node: str | None = None) -> None:
+    global _NUCBOX_HEALTH_TS
     with _CB_LOCK:
         if node is None:
             _CB_FAIL_TS.clear()
+            _NUCBOX_HEALTH_TS = 0.0
         else:
             _CB_FAIL_TS.pop(node, None)
+            if node == "nucbox":
+                _NUCBOX_HEALTH_TS = 0.0
+
+
+def _nucbox_ready() -> bool:
+    """Fast-fail guard for sleeping `on-demand` NucBox: 0 ms skip in `low-power`, else 400 ms /health probe."""
+    global _NUCBOX_HEALTH_TS
+    if _cb_open("nucbox"):
+        return False
+    # Never try to wake or stall on sleeping NucBox when cluster is in `low-power` mode (unless custom URL/forced)
+    custom_url = bool((os.environ.get("BLURT_NUCBOX_URL") or "").strip())
+    force_nb = (os.environ.get("BLURT_NUCBOX_FORCE") or "").strip().lower() in ("1", "true", "yes")
+    if not custom_url and not force_nb:
+        try:
+            import homelab_route
+            if homelab_route.power_mode() == "low-power":
+                _cb_trip("nucbox")
+                return False
+        except Exception:
+            pass
+    now = time.monotonic()
+    with _CB_LOCK:
+        if _NUCBOX_HEALTH_TS > 0 and (now - _NUCBOX_HEALTH_TS) <= _NUCBOX_OK_TTL_S:
+            return True
+    try:
+        req = urllib.request.Request(f"{_nucbox_base()}/health", method="GET")
+        with _DIRECT_OPENER.open(req, timeout=_NUCBOX_PROBE_TIMEOUT_S) as resp:
+            if resp.status == 200:
+                with _CB_LOCK:
+                    _NUCBOX_HEALTH_TS = time.monotonic()
+                return True
+    except (OSError, ValueError, urllib.error.URLError):
+        pass
+    _cb_trip("nucbox")
+    return False
 
 
 def _is_sensitive(*texts: str) -> bool:
@@ -129,7 +172,7 @@ def nucbox_chat_json(
     timeout: float = 15.0,
 ) -> dict[str, Any] | list[Any] | None:
     """Call NucBox `/v1/chat/completions` and parse a JSON object or array from the reply."""
-    if not _is_enabled("BLURT_NUCBOX_OFFLOAD") or _cb_open("nucbox"):
+    if not _is_enabled("BLURT_NUCBOX_OFFLOAD") or not _nucbox_ready():
         return None
     if _is_sensitive(prompt):
         return None

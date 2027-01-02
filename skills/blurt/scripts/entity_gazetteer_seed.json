@@ -5899,6 +5899,43 @@
         "ai位"
       ],
       "source": "seed"
+    },
+    {
+      "term": "Splash",
+      "category": "ai_llm",
+      "sounds_like": [
+        "斯普拉什",
+        "splash"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "DFlash2",
+      "category": "ai_llm",
+      "sounds_like": [
+        "d flash 2",
+        "D flash 2",
+        "dflash2",
+        "DFlash"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "HomeLab OS",
+      "category": "tech",
+      "sounds_like": [
+        "HomeLab 二 S",
+        "homelab os"
+      ],
+      "source": "seed"
+    },
+    {
+      "term": "Prompt",
+      "category": "ai_llm",
+      "sounds_like": [
+        "普朗特"
+      ],
+      "source": "seed"
     }
   ]
 }

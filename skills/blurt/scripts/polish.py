@@ -2304,8 +2304,9 @@ def cloud_polish(text: str, terms: list | None, context: dict | str | None, vari
         if polish_cloud.on_this_computer(cfg["base_url"]):
             import homelab_route
             hr = homelab_route.route("heavy_reasoning", caller="blurt", allow_cloud=True)
-            if hr.get("source") != "disabled":
-                res["homelab_route"] = homelab_route.compact_meta(hr)
+            hr_meta = homelab_route.compact_meta(hr) if hr.get("source") != "disabled" else None
+            if hr_meta is not None:
+                res["homelab_route"] = hr_meta
             h_dec = hr.get("decision") or "local_direct"
             if h_dec in ("local_queued", "cloud_fallback", "blocked"):
                 homelab_route.audit_event({
@@ -2315,6 +2316,67 @@ def cloud_polish(text: str, terms: list | None, context: dict | str | None, vari
                 res.update(fell_back=True, reason="homelab_" + h_dec, error=str(hr.get("reason") or h_dec)[:200])
                 return {**res, "ms": int((time.perf_counter() - t0) * 1000)}
             sel = hr.get("selected") if isinstance(hr.get("selected"), dict) else {}
+            # Dynamically align local same-model endpoint (e.g. Splash :11455 primary) without overwriting
+            # explicit different-model local servers.
+            sel_ep = str(sel.get("endpoint") or "").strip().rstrip("/")
+            sel_model = str(sel.get("model") or "").strip()
+            active_engine = str(sel.get("engineId") or "") or ("splash-11455" if ":11455" in cfg["base_url"] else ("omlx-11450" if ":11450" in cfg["base_url"] else "local"))
+            if (
+                sel.get("nodeId") == "m5"
+                and sel_ep
+                and polish_cloud.on_this_computer(sel_ep)
+                and (not sel_model or sel_model == cfg["model"])
+            ):
+                cfg = {**cfg, "base_url": sel_ep}
+
+            # Locate optional local cold-standby failover candidate (e.g. omlx-11450) for same model on M5
+            fb_cfg: dict | None = None
+            fb_engine = ""
+            for cand in (hr.get("candidates") or []):
+                if not isinstance(cand, dict):
+                    continue
+                c_ep = str(cand.get("endpoint") or "").strip().rstrip("/")
+                c_model = str(cand.get("model") or "").strip()
+                if (
+                    cand.get("nodeId") == "m5"
+                    and cand.get("status") == "fallback_ready"
+                    and c_ep
+                    and polish_cloud.on_this_computer(c_ep)
+                    and c_ep != cfg["base_url"].rstrip("/")
+                    and (not c_model or c_model == cfg["model"])
+                ):
+                    fb_cfg = {**cfg, "base_url": c_ep}
+                    fb_engine = str(cand.get("engineId") or "omlx-11450")
+                    break
+
+            def _complete_with_failover() -> dict:
+                nonlocal active_engine
+                engine_failover = False
+                try:
+                    out_r = polish_cloud.complete(cfg, msgs, eff_timeout, max_tokens=max_tok)
+                except polish_cloud.CloudError as ce:
+                    if fb_cfg is not None and ce.code in ("network", "timeout", "server"):
+                        homelab_route.audit_event({
+                            "lane": "heavy_reasoning", "action": "engine_failover",
+                            "from_engine": active_engine, "engine": fb_engine,
+                            "engine_failover": True, "model": cfg["model"], "reason": ce.code,
+                        })
+                        active_engine = fb_engine
+                        engine_failover = True
+                        out_r = polish_cloud.complete(fb_cfg, msgs, eff_timeout, max_tokens=max_tok)
+                    else:
+                        raise
+                if hr_meta is not None:
+                    hr_meta["engine"] = active_engine
+                    hr_meta["endpoint"] = (fb_cfg["base_url"] if engine_failover and fb_cfg else cfg["base_url"])
+                    hr_meta["engine_failover"] = engine_failover
+                homelab_route.audit_event({
+                    "lane": "heavy_reasoning", "action": "local_polish_ok",
+                    "engine": active_engine, "engine_failover": engine_failover,
+                    "model": cfg["model"], "ms": out_r.get("ms", 0),
+                })
+                return out_r
+
             if sel.get("requireLease") and sel.get("nodeId") == "m5":
                 with homelab_route.acquire_gpu_lease(
                     model=cfg["model"],
@@ -2326,9 +2388,9 @@ def cloud_polish(text: str, terms: list | None, context: dict | str | None, vari
                     if lease.get("busy"):
                         res.update(fell_back=True, reason="homelab_lease_busy", error=str(lease.get("reason") or "lease_busy")[:200])
                         return {**res, "ms": int((time.perf_counter() - t0) * 1000)}
-                    r = polish_cloud.complete(cfg, msgs, eff_timeout, max_tokens=max_tok)
+                    r = _complete_with_failover()
             else:
-                r = polish_cloud.complete(cfg, msgs, eff_timeout, max_tokens=max_tok)
+                r = _complete_with_failover()
         else:
             r = polish_cloud.complete(cfg, msgs, eff_timeout, max_tokens=max_tok)
     except polish_cloud.CloudError as e:

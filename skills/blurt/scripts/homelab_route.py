@@ -295,6 +295,7 @@ def route(
             "lane": raw.get("lane") or lane,
             "decision": str(raw.get("decision") or "local_direct"),
             "selected": raw.get("selected") if isinstance(raw.get("selected"), dict) else None,
+            "candidates": raw.get("candidates") if isinstance(raw.get("candidates"), list) else [],
             "reason": str(raw.get("reason") or ""),
             "ms": ms,
         }
@@ -312,6 +313,7 @@ def route(
         "lane": lane,
         "decision": "local_direct",
         "selected": None,
+        "candidates": [],
         "reason": "mcp_unreachable_or_timeout",
         "ms": ms,
     }
@@ -650,6 +652,27 @@ def emit_workqueue_event_async(**kwargs: Any) -> None:
         t.start()
     except RuntimeError:
         pass
+
+
+_POWER_CACHE_LOCK = threading.Lock()
+_POWER_CACHE: dict[str, Any] = {"mode": None, "ts": 0.0}
+_POWER_CACHE_TTL_S = 30.0
+
+
+def power_mode(timeout: float = 0.35, use_cache: bool = True) -> str | None:
+    """Query N100 `/api/v2/overview` for optional `powerMode` (e.g. 'low-power' | 'normal'), cached 30 s."""
+    if not is_enabled():
+        return None
+    now = time.monotonic()
+    if use_cache:
+        with _POWER_CACHE_LOCK:
+            if _POWER_CACHE["ts"] > 0 and (now - _POWER_CACHE["ts"]) <= _POWER_CACHE_TTL_S:
+                return _POWER_CACHE["mode"]
+    res = _post_n100_json("/api/v2/overview", {}, timeout=timeout, method="GET")
+    mode = str(res.get("powerMode") or "").strip().lower() if isinstance(res, dict) and res.get("powerMode") else None
+    with _POWER_CACHE_LOCK:
+        _POWER_CACHE.update(mode=mode, ts=time.monotonic())
+    return mode
 
 
 def wq_status(timeout: float = 1.5) -> dict[str, Any] | None:

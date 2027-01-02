@@ -113,6 +113,33 @@ class TestImeVocabSync(unittest.TestCase):
         with mock.patch.object(ime._DIRECT_OPENER, "open", side_effect=OSError("connection refused")):
             self.assertEqual(ime._filter_proper_nouns_local_llm(["华威", "配置"]), [])
 
+    def test_llm_filter_defaults_to_splash_11455_with_reasoning_none_without_touching_11450(self) -> None:
+        self.assertIn(":11455/", ime.DEFAULT_LOCAL_LLM_URL)
+        seen_reqs = []
+
+        class _Resp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_a):
+                return False
+
+            def read(self):
+                return json.dumps({"choices": [{"message": {"content": '["Splash", "DFlash2"]'}}]}).encode("utf-8")
+
+        def fake_open(req, timeout=20.0):
+            seen_reqs.append((req.full_url, json.loads(req.data.decode("utf-8"))))
+            return _Resp()
+
+        with mock.patch.object(ime._DIRECT_OPENER, "open", side_effect=fake_open):
+            out = ime._filter_proper_nouns_local_llm(["Splash", "DFlash2", "配置"])
+        self.assertEqual(out, ["Splash", "DFlash2"])
+        self.assertEqual(len(seen_reqs), 1)
+        self.assertIn(":11455/", seen_reqs[0][0])
+        self.assertNotIn(":11450/", seen_reqs[0][0])
+        self.assertEqual(seen_reqs[0][1].get("reasoning_effort"), "none")
+        self.assertEqual(seen_reqs[0][1].get("chat_template_kwargs"), {"enable_thinking": False})
+
 
 if __name__ == "__main__":
     unittest.main()
