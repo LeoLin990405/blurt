@@ -210,7 +210,7 @@ class TestM4aFourStageCascade(unittest.TestCase):
         src = (SCRIPTS / "transcribe.py").read_text(encoding="utf-8")
         idx = src.find("m4a_dual_asr.try_stage1(")
         self.assertGreater(idx, 0)
-        window = src[max(0, idx - 400):idx + 600]
+        window = src[max(0, idx - 400):idx + 900]
         self.assertIn("serve_loading(True)", window)
         self.assertIn("serve_loading(False)", window)
 
@@ -288,6 +288,41 @@ class TestM4aFourStageCascade(unittest.TestCase):
         assert three is not None
         self.assertNotIn("local_three_way_converged", three)
         self.assertTrue(gate.has_numeric_divergence(three))
+
+    def test_voiceprint_gate_runs_before_m4a_and_preserves_unit_key(self) -> None:
+        import numpy as np
+        import wave
+        import transcribe as T
+
+        # Ensure cmd_serve no longer skips M4a when voiceprint=True
+        src = (SCRIPTS / "transcribe.py").read_text(encoding="utf-8")
+        self.assertNotIn('not req.get("voiceprint")', src)
+        self.assertIn("gate_wav_for_m4a(", src)
+        self.assertIn("unit_wav_path=orig_wav", src)
+
+        with tempfile.TemporaryDirectory() as td:
+            wav = Path(td) / "d-vp-w0.wav"
+            samples = (np.zeros(16000, dtype=np.int16)).tobytes()
+            with wave.open(str(wav), "wb") as wf:
+                wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(16000); wf.writeframes(samples)
+            # 1. Partial drop -> writes cleaned temp WAV
+            fake_clean = np.zeros(16000, dtype=np.float32)
+            with mock.patch.object(T, "voiceprint_settings", return_value=(True, 0.28)), \
+                 mock.patch.object(T.Voiceprint, "gate", return_value=({"match": True, "dropped": 1, "drop": [[1.0, 2.0]]}, fake_clean)):
+                sp, send_wav, tmp_wav = T.gate_wav_for_m4a(wav, True)
+                self.assertIsNotNone(sp)
+                self.assertNotEqual(send_wav, wav)
+                self.assertIsNotNone(tmp_wav)
+                assert tmp_wav is not None and tmp_wav.is_file()
+                tmp_wav.unlink(missing_ok=True)
+            # 2. Full mismatch -> match=False, no temp WAV created
+            with mock.patch.object(T, "voiceprint_settings", return_value=(True, 0.28)), \
+                 mock.patch.object(T.Voiceprint, "gate", return_value=({"match": False, "dropped": 1, "drop": [[0.0, 1.0]]}, fake_clean)):
+                sp2, send_wav2, tmp_wav2 = T.gate_wav_for_m4a(wav, True)
+                assert sp2 is not None
+                self.assertFalse(sp2["match"])
+                self.assertIsNone(tmp_wav2)
+                self.assertEqual(send_wav2, wav)
 
 
 if __name__ == "__main__":

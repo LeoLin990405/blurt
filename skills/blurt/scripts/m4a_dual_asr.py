@@ -273,6 +273,7 @@ def try_stage1(
     app: str | None = None,
     timeout: float = 12.0,
     route_override: dict[str, Any] | None = None,
+    unit_wav_path: str | Path | None = None,
 ) -> dict[str, Any] | None:
     """Attempt Stage-1 dual-Chinese ASR on M4a `:18090`.
 
@@ -356,7 +357,7 @@ def try_stage1(
 
     # Publish Stage-1 dual result so Stage-2 MiniCPM-o & Stage-3 Cloud can early-exit on consensus!
     cloud_privacy_gate.record_stage1_dual(
-        wav_path,
+        unit_wav_path or wav_path,
         track_a=ta or best,
         track_b=tb,
         best_text=best,

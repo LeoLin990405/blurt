@@ -4400,6 +4400,49 @@ def voiceprint_verdict(wav: Path) -> dict:
     return {"ok": True, "speaker": speaker, "audio_seconds": round(len(x) / SR, 2)}
 
 
+def _write_pcm16_wav(path: Path, x: np.ndarray) -> None:
+    """Write float32 mono 16 kHz PCM in [-1, 1] to a 16-bit WAV file."""
+    pcm = np.clip(x, -1.0, 1.0)
+    samples = (pcm * 32767.0).astype("<i2")
+    with wave.open(str(path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(SR)
+        wf.writeframes(samples.tobytes())
+
+
+def gate_wav_for_m4a(wav_path: Path, voiceprint_flag: bool | None) -> tuple[dict | None, Path, Path | None]:
+    """Run local M5 CPU Voiceprint.gate() before M4a Stage-1 dual-ASR (H16: zero voiceprint bypass).
+
+    Returns `(speaker_verdict | None, wav_to_upload, temp_wav_to_unlink | None)`:
+      - Voiceprint off or unavailable (fail-open): `(None, wav_path, None)`.
+      - `speaker["match"] == False` (100% other speaker / video): `(speaker, wav_path, None)`.
+      - `speaker["dropped"] > 0` (partial background voice masked): writes cleaned PCM to a temp WAV
+        so M4a hears ONLY the user's voice while keeping `unit_wav_path=wav_path` for cascade sync.
+      - `speaker["dropped"] == 0`: `(speaker, wav_path, None)` (zero temp file I/O).
+    """
+    vp_on, vp_threshold = voiceprint_settings(voiceprint_flag)
+    if not vp_on:
+        return None, wav_path, None
+    x = read_wav(wav_path)
+    with no_download(True):
+        try:
+            speaker, x_clean = Voiceprint.gate(x, vp_threshold, interim=False)
+        except (Fail, ImportError, RuntimeError, ValueError):
+            return None, wav_path, None
+    if not speaker.get("match") or not speaker.get("dropped"):
+        return speaker, wav_path, None
+    fd, tmp_name = tempfile.mkstemp(prefix="blurt-vp-", suffix=".wav")
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+    try:
+        _write_pcm16_wav(tmp_path, x_clean)
+        return speaker, tmp_path, tmp_path
+    except OSError:
+        tmp_path.unlink(missing_ok=True)
+        return speaker, wav_path, None
+
+
 def cmd_voiceprint(a):
     """`voiceprint prepare` (the model on this Mac, downloaded when missing), `enroll <wav>` (learn the user's voice
     from a passage read aloud), `check <wav>` (the gate's verdict on it), `status`, `clear`. The warm server answers
@@ -4797,25 +4840,63 @@ def cmd_serve(a):
                         stop = (lambda: bool(_select.select([srv], [], [], 0)[0])) if interim else None
                         # a dictation (final or interim) never waits for a download, whatever the client sent
                         m4a_resp = None
-                        if req.get("purpose") == "dictation" and not interim and not req.get("voiceprint"):
-                            # Waiting on remote M4a HTTP shows 0% local CPU; mark loading_since so
-                            # Dictation.swift's CPUWatch resets instead of falsely killing asr-serve at 3 s.
-                            serve_loading(True)
+                        vp_short_circuit = None
+                        if req.get("purpose") == "dictation" and not interim:
+                            orig_wav = Path(req["wav"])
+                            vp_speaker = None
+                            vp_tmp: Path | None = None
+                            send_wav = orig_wav
+                            t_vp0 = time.perf_counter()
                             try:
-                                import m4a_dual_asr
-                                m4a_resp = m4a_dual_asr.try_stage1(
-                                    Path(req["wav"]),
-                                    language=req.get("language"),
-                                    vocab=req.get("vocab"),
-                                    prior=req.get("prior"),
-                                    hint=req.get("hint"),
-                                    app=req.get("app"),
-                                )
+                                vp_speaker, send_wav, vp_tmp = gate_wav_for_m4a(orig_wav, req.get("voiceprint"))
                             except Exception:
-                                m4a_resp = None
-                            finally:
-                                serve_loading(False)
-                        if m4a_resp is not None:
+                                vp_speaker, send_wav, vp_tmp = None, orig_wav, None
+                            if vp_speaker is not None and not vp_speaker.get("match"):
+                                # 100% non-user voice (e.g. background video/others): return blank immediately
+                                # with 0 bytes sent to M4a / Stage-2 / Stage-3!
+                                try:
+                                    import cloud_privacy_gate
+                                    cloud_privacy_gate.record_stage1_dual(
+                                        orig_wav, track_a="", track_b="", best_text="", similarity=1.0, consensus=True
+                                    )
+                                except Exception:
+                                    pass
+                                vp_short_circuit = {
+                                    "ok": True,
+                                    "text": "",
+                                    "language": req.get("language"),
+                                    "ms": int((time.perf_counter() - t_vp0) * 1000),
+                                    "model": "m4a-dual-asr",
+                                    "audio_seconds": round(len(read_wav(orig_wav)) / SR, 2),
+                                    "load_ms": 0,
+                                    "speaker": vp_speaker,
+                                }
+                            else:
+                                # Waiting on remote M4a HTTP shows 0% local CPU; mark loading_since so
+                                # Dictation.swift's CPUWatch resets instead of falsely killing asr-serve at 3 s.
+                                serve_loading(True)
+                                try:
+                                    import m4a_dual_asr
+                                    m4a_resp = m4a_dual_asr.try_stage1(
+                                        send_wav,
+                                        language=req.get("language"),
+                                        vocab=req.get("vocab"),
+                                        prior=req.get("prior"),
+                                        hint=req.get("hint"),
+                                        app=req.get("app"),
+                                        unit_wav_path=orig_wav,
+                                    )
+                                    if m4a_resp is not None and vp_speaker is not None:
+                                        m4a_resp["speaker"] = vp_speaker
+                                except Exception:
+                                    m4a_resp = None
+                                finally:
+                                    serve_loading(False)
+                                    if vp_tmp is not None:
+                                        vp_tmp.unlink(missing_ok=True)
+                        if vp_short_circuit is not None:
+                            resp = vp_short_circuit
+                        elif m4a_resp is not None:
                             resp = m4a_resp
                         else:
                             with no_download(bool(req.get("no_download")) or req.get("purpose") == "dictation"):
